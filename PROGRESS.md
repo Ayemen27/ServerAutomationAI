@@ -7,7 +7,84 @@ Multi-agent AI system for autonomous server management with intelligent monitori
 
 **Last Updated**: 2025-11-14  
 **Phase**: Bootstrap Agent (Phase 1/3)  
-**Completion**: 95%  
+**Completion**: 100%  
+
+---
+
+## 🔐 Database & Backups (CRITICAL for Agent 2)
+
+### Database Status
+- **Type**: PostgreSQL (Neon-backed)
+- **Current State**: Empty (no tables created yet)
+- **Location**: Available via environment variables
+  - `DATABASE_URL`
+  - `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`
+
+### ⚠️ IMPORTANT: Database Migration for Agent 2
+
+When Agent 2 starts on a **new Replit instance**, they will have:
+- ✅ A **NEW** PostgreSQL database instance
+- ✅ **DIFFERENT** environment variables (new host, credentials)
+- ⚠️ An **EMPTY** database (no tables from Agent 1)
+
+### Backup Files Created
+
+#### 1. Initial Database Backup
+- **File**: `backups/database_full_backup_20251114_213623.sql`
+- **Status**: ✅ Created successfully
+- **Contents**: Database schema (currently empty - no tables)
+- **Size**: 205 bytes
+- **Purpose**: Baseline for reference (database is empty)
+
+#### 2. Configuration Backups
+- **Files**: `backups/configs_backup_*.tar.gz`
+- **Contains**: Complete `configs/` directory with all settings
+- **Frequency**: Automated hourly
+
+#### 3. Log Backups
+- **Files**: `backups/logs_backup_*.tar.gz`
+- **Contains**: All system logs
+- **Frequency**: Automated hourly
+
+### 📋 Instructions for Agent 2
+
+#### Option 1: Start Fresh (RECOMMENDED)
+Since the database is currently empty, Agent 2 can:
+1. Create new database schema for Dashboard features
+2. Use ORM (SQLAlchemy) or migrations for schema management
+3. No restoration needed - build from scratch
+
+#### Option 2: Restore Backup (If Needed)
+If restoration is required for any reason:
+
+```bash
+# List available backups
+python src/setup/restore_database.py --list
+
+# Restore specific backup
+python src/setup/restore_database.py --file backups/database_full_backup_20251114_213623.sql
+```
+
+### Backup Tools Available
+
+#### Create Manual Backup
+```bash
+python src/setup/backup_database.py
+```
+
+#### Restore from Backup
+```bash
+python src/setup/restore_database.py --file backups/[filename].sql
+```
+
+#### Documentation
+- Complete backup guide: `backups/README.md`
+- Automated backups: Handled by Backup & Recovery Agent
+
+### Security Notes
+- ⚠️ Do NOT commit `backups/` to public repositories
+- ✅ Already excluded in `.gitignore`
+- ✅ Backup & Recovery Agent handles retention (30 days default)
 
 ---
 
