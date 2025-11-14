@@ -57,7 +57,7 @@ Examples:
     
     # Execute command
     exec_parser = subparsers.add_parser('exec', help='Execute command on server')
-    exec_parser.add_argument('command', help='Command to execute')
+    exec_parser.add_argument('exec_command', help='Command to execute')
     exec_parser.add_argument('--timeout', '-t', type=int, default=120, help='Timeout in seconds')
     
     # Rollback command
@@ -95,7 +95,7 @@ Examples:
         
         elif args.command == 'exec':
             from bridge_tool.commands.execute import run_execute
-            run_execute(command=args.command, timeout=args.timeout)
+            run_execute(command=args.exec_command, timeout=args.timeout)
         
         elif args.command == 'rollback':
             from bridge_tool.commands.rollback import run_rollback

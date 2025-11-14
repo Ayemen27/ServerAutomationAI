@@ -39,7 +39,17 @@ def run_execute(command, timeout=120):
         print(f"\nExecuting: {command}")
         print(f"{'='* 60}\n")
         
-        full_command = f"cd {current_path} && {command}"
+        # Check if command should run in current directory or standalone
+        # If current_path doesn't exist, run command directly
+        check_exit, _, _ = ssh.execute_command(f"test -d {current_path}", timeout=5)
+        
+        if check_exit == 0:
+            # Directory exists, run command in context
+            full_command = f"cd {current_path} && {command}"
+        else:
+            # Directory doesn't exist, run command directly
+            full_command = command
+        
         exit_code, stdout, stderr = ssh.execute_command(full_command, timeout=timeout)
         
         # Display output

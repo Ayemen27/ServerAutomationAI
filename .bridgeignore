@@ -79,3 +79,9 @@ test_*
 
 # Development scripts
 setup_dev.sh
+
+# Replit agent state
+.local/
+
+# Environment files
+.env
