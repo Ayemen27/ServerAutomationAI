@@ -6,8 +6,8 @@ Documentation=https://github.com/ai-multi-agent-system
 
 [Service]
 Type=simple
-User=aiagent
-Group=aiagent
+User=administrator
+Group=administrator
 WorkingDirectory=/srv/ai_system/current
 
 # Load environment variables from .env file
