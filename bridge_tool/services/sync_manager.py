@@ -248,9 +248,14 @@ class SyncManager:
 
 if __name__ == "__main__":
     # Test sync manager
+    from typing import cast
     print("Sync Manager - Testing exclusion patterns")
     
-    sm = SyncManager(None, {
+    # Create a mock SSH client for testing
+    class MockSSH:
+        pass
+    
+    sm = SyncManager(cast(SSHClientManager, MockSSH()), {
         'paths': {
             'local': {
                 'root': '.',

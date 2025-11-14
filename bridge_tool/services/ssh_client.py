@@ -20,10 +20,10 @@ class SSHClientManager:
         Args:
             config: Server configuration dictionary
         """
-        self.host = config.get('host')
-        self.port = config.get('port', 22)
-        self.username = config.get('username')
-        self.auth_method = config.get('auth_method', 'key')
+        self.host = str(config.get('host', ''))
+        self.port = int(config.get('port', 22))
+        self.username = str(config.get('username', ''))
+        self.auth_method = str(config.get('auth_method', 'key'))
         self.key_path = config.get('key_path')
         self.key_passphrase = config.get('key_passphrase')
         self.password = config.get('password') or os.environ.get('SSH_PASSWORD')
