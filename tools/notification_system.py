@@ -81,8 +81,16 @@ class NotificationSystem:
             recipient_emails = self.email_config.get('recipient_emails', [])
             
             if not sender_email or sender_email == 'your-email@gmail.com':
-                self.logger.warning("Email sender not configured")
+                self.logger.debug("Email sender not configured, skipping")
                 return {'success': False, 'error': 'Email not configured'}
+            
+            if not sender_password or sender_password == 'your-app-password':
+                self.logger.debug("Email password not configured, skipping")
+                return {'success': False, 'error': 'Email password not configured'}
+            
+            if not recipient_emails or 'admin@example.com' in recipient_emails:
+                self.logger.debug("Email recipients not configured, skipping")
+                return {'success': False, 'error': 'Email recipients not configured'}
             
             msg = MIMEMultipart()
             msg['From'] = sender_email
@@ -104,7 +112,7 @@ class NotificationSystem:
             return {'success': True, 'recipients': len(recipient_emails)}
             
         except Exception as e:
-            self.logger.error(f"Failed to send email notification: {e}")
+            self.logger.debug(f"Email notification skipped: {e}")
             return {'success': False, 'error': str(e)}
     
     def send_alert(self, alert_type, message, details=None):
