@@ -5,20 +5,21 @@
 
 # Server Configuration
 server:
-  host: "your-server-ip-or-domain"  # e.g., 192.168.1.100 or server.example.com
-  port: 22
-  username: "your-username"
+   host: "${SSH_HOST}"
+   # e.g., 192.168.1.100 or server.example.com
+   port: "${SSH_PORT}"
+   username: "${SSH_USER}"
   
   # Authentication (choose one method)
   auth_method: "key"  # Options: "key" or "password"
   
   # SSH Key path (if using key authentication)
   key_path: "~/.ssh/id_rsa"
-  key_passphrase: null  # Leave null if no passphrase
+  key_passphrase: "SSH_PUBLIC_KEY"  # Leave null if no passphrase
   
   # Password (if using password authentication - NOT RECOMMENDED)
   # Store in Replit Secrets as SSH_PASSWORD instead
-  password: null
+  password: "${SSH_PASSWORD}"
 
 # Deployment Paths
 paths:
