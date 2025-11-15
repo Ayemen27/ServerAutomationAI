@@ -68,7 +68,7 @@ The platform combines a **Development Platform Layer** (Planner, Code Executor, 
 - ✅ **قوالب HTML معربة بالكامل:** دعم RTL + Bootstrap RTL
 - ✅ **رسائل الحالة والتقدم:** جميعها بالعربية في الوقت الفعلي
 
-**Phase 2D - Operational Hardening (15 نوفمبر 2025) ✅ مكتمل**
+**Phase 2D - Operational Hardening (15 نوفمبر 2025) ✅ مكتمل بالكامل**
 - ✅ **إصلاح أمني (حرج):** استبدال توكن لوحة التحكم غير الآمن بإدارة أسرار مشفرة
 - ✅ دمج SecretsManager مع تشفير Fernet لتوكن API لوحة التحكم
 - ✅ توليد تلقائي للتوكنات الآمنة (256-bit) باستخدام وحدة `secrets` في Python
@@ -87,6 +87,26 @@ The platform combines a **Development Platform Layer** (Planner, Code Executor, 
   - واجهة `dispatch()` موحدة للإشعارات
   - متوافق مع الكود الموجود
   - توثيق شامل في `docs/NOTIFICATION_SYSTEM_GUIDE.md`
+- ✅ **اختبارات التكامل للإشعارات (23/23 ناجح):**
+  - `tests/integration/test_notifications.py`
+  - اختبارات شاملة لـ Telegram (نجاح، فشل، retry، HTTP errors)
+  - اختبارات Email (نجاح، فشل، SMTP exceptions)
+  - اختبارات التكامل مع SecretsManager
+  - اختبارات Health Checks الشاملة
+  - اختبارات Dispatch Interface و Alert Methods
+  - اختبارات Exponential Backoff و Edge Cases
+- ✅ **تحسينات Event Bus (نظام ناقل الأحداث):**
+  - إضافة `health_check()` مع نظام تقييم صحة شامل (0-100)
+  - إضافة `_calculate_health_score()` لحساب نقاط الصحة التلقائية
+  - إضافة `is_agent_responsive()` للفحص الفردي للوكلاء
+  - إضافة `get_statistics()` للإحصائيات التفصيلية
+  - توليد تحذيرات تلقائية للطوابير الممتلئة والوكلاء غير النشطين
+  - دعم مراقبة استهلاك الموارد وتحديد الاختناقات
+- ✅ **التوثيق الشامل:**
+  - `docs/EVENT_BUS_GUIDE.md` (17K) - دليل كامل لاستخدام Event Bus مع أمثلة عملية
+  - `docs/OPERATIONAL_RUNBOOKS.md` (19K) - كتيبات تشغيلية شاملة
+  - تغطية كاملة: الاستجابة للحوادث، إدارة الإشعارات، استعادة النظام، الصيانة، المراقبة
+  - أمثلة تطبيقية وقوائم تحقق للإنتاج
 
 **Phase 2C - Web Dashboard MVP (November 15, 2025) ✅ COMPLETED**
 - ✅ Implemented FastAPI-based web dashboard on port 5000
