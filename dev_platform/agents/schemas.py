@@ -25,6 +25,8 @@ class Task(BaseModel):
     estimated_hours: Optional[float] = Field(None, ge=0, description="Estimated hours to complete")
     complexity: Optional[TaskComplexity] = Field(TaskComplexity.MODERATE, description="Task complexity level")
     agent_type: Optional[str] = Field(None, description="Agent responsible for this task (planner, executor, qa)")
+    language: Optional[str] = Field(None, description="Programming language for this task (python, javascript, etc.)")
+    context: Optional[Dict] = Field(default_factory=dict, description="Additional context for task execution")
     
     @field_validator('dependencies')
     @classmethod
