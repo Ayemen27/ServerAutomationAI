@@ -2046,14 +2046,13 @@ class OpsCoordinatorAgent(BaseAgent):
             
             elif command.agent_id == "code_executor":
                 # CodeExecutorAgent async methods
-                action = command.parameters.get("action", "")
-                if action == "generate_code" and hasattr(agent, "generate_code_async"):
+                if command.action == "generate_code" and hasattr(agent, "generate_code_async"):
                     code_result = await agent.generate_code_async(  # type: ignore
                         command.parameters.get("task", {}),
                         command.parameters.get("context", {})
                     )
                     result = {"success": True, "code": code_result}
-                elif action == "create_file_structure" and hasattr(agent, "create_file_structure_async"):
+                elif command.action == "create_file_structure" and hasattr(agent, "create_file_structure_async"):
                     await agent.create_file_structure_async(  # type: ignore
                         command.parameters.get("structure", {})
                     )
@@ -2064,15 +2063,14 @@ class OpsCoordinatorAgent(BaseAgent):
             
             elif command.agent_id == "qa_test":
                 # QATestAgent async methods
-                action = command.parameters.get("action", "")
-                if action == "analyze_quality" and hasattr(agent, "analyze_quality_async"):
+                if command.action == "analyze_quality" and hasattr(agent, "analyze_quality_async"):
                     qa_report = await agent.analyze_quality_async(  # type: ignore
                         file_path=command.parameters.get("file_path", ""),
                         tools=command.parameters.get("tools", []),
                         options=command.parameters.get("options", {})
                     )
                     result = {"success": True, "report": qa_report.model_dump()}
-                elif action == "run_tests" and hasattr(agent, "run_tests_async"):
+                elif command.action == "run_tests" and hasattr(agent, "run_tests_async"):
                     test_result = await agent.run_tests_async(  # type: ignore
                         test_type=command.parameters.get("test_type", "all"),
                         coverage=command.parameters.get("coverage", False)
