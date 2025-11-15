@@ -58,3 +58,28 @@ The platform combines a **Development Platform Layer** (Planner, Code Executor, 
     -   `tree-sitter`
     -   `FastAPI`, `Uvicorn`, `Jinja2`
 -   **Frontend Frameworks:** HTMX, Bootstrap.
+
+## Recent Changes
+
+### Phase 3.1 - Planner Agent Development ✅ (15 نوفمبر 2025)
+**الحالة:** مكتمل 100%
+
+**الإنجازات:**
+- ✅ **PlannerAgent مكتمل** - 260 سطر مع جميع الميزات (تحليل طلبات، تقسيم مهام، تقدير موارد)
+- ✅ **Schemas محسّنة:** ProjectPlan, ResourceEstimate, ProjectStructure, TaskMetadata
+- ✅ **4 طرق Async:** analyze_user_request(), create_task_breakdown(), estimate_resources_async(), generate_project_structure_async()
+- ✅ **التكامل مع OpsCoordinator:** حفظ تلقائي لخطط المشاريع في workflow storage
+- ✅ **48 اختبار ناجح:** 43 unit tests + 5 integration tests (100% pass rate)
+- ✅ **تغطية 84%** للكود (تجاوز الهدف 75%)
+- ✅ **دعم 7 أنواع مشاريع:** web, api, cli, script, data, mobile, desktop
+- ✅ **التوثيق الكامل:** PLANNER_AGENT_GUIDE.md (762 سطر)
+- ✅ **لا أخطاء LSP** على الإطلاق
+
+**الملفات الرئيسية:**
+- `dev_platform/agents/planner_agent.py` - PlannerAgent الكامل
+- `dev_platform/agents/schemas.py` - Schemas محسّنة
+- `tests/unit/test_planner_agent.py` - 43 اختبار
+- `tests/integration/test_planner_ops_integration.py` - 5 اختبارات
+- `docs/PLANNER_AGENT_GUIDE.md` - دليل شامل
+
+**الخطوة التالية:** Phase 3.2 - Code Executor Agent Development
