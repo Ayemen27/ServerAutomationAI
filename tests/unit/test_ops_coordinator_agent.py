@@ -313,7 +313,8 @@ class TestAgentDispatch:
         assert isinstance(result, AgentResult)
         assert result.agent_id == "code_executor"
         assert result.success is True  # Dry run always succeeds
-        assert result.result["simulated"] is True
+        assert result.result is not None
+        assert result.result.get("simulated") is True
         assert result.timestamp is not None
     
     def test_dispatch_with_mock_agents(self):
@@ -340,7 +341,8 @@ class TestAgentDispatch:
         assert isinstance(result, AgentResult)
         assert result.agent_id == "planner"
         assert result.success is True
-        assert result.result["message"] == "Mocked plan"
+        assert result.result is not None
+        assert result.result.get("message") == "Mocked plan"
     
     def test_dispatch_invalid_agent_dry_run(self, ops_agent):
         """Test dispatching to invalid agent in dry_run mode"""
@@ -356,7 +358,8 @@ class TestAgentDispatch:
         
         assert isinstance(result, AgentResult)
         assert result.success is True  # Dry run mode
-        assert result.result["simulated"] is True
+        assert result.result is not None
+        assert result.result.get("simulated") is True
 
 
 class TestExecuteMethod:
