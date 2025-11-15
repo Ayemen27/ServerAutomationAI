@@ -4,10 +4,12 @@ from .base_agent import BaseAgent
 from .planner_agent import PlannerAgent, get_planner_agent
 from .code_executor_agent import CodeExecutorAgent
 from .qa_test_agent import QATestAgent
+from .ops_coordinator_agent import OpsCoordinatorAgent
 
 # Singleton instances
 _code_executor_instance = None
 _qa_test_instance = None
+_ops_coordinator_instance = None
 
 
 def get_code_executor_agent():
@@ -26,6 +28,14 @@ def get_qa_test_agent():
     return _qa_test_instance
 
 
+def get_ops_coordinator_agent():
+    """Get singleton OpsCoordinatorAgent instance"""
+    global _ops_coordinator_instance
+    if _ops_coordinator_instance is None:
+        _ops_coordinator_instance = OpsCoordinatorAgent()
+    return _ops_coordinator_instance
+
+
 __all__ = [
     "BaseAgent",
     "PlannerAgent",
@@ -33,5 +43,7 @@ __all__ = [
     "CodeExecutorAgent",
     "get_code_executor_agent",
     "QATestAgent",
-    "get_qa_test_agent"
+    "get_qa_test_agent",
+    "OpsCoordinatorAgent",
+    "get_ops_coordinator_agent"
 ]
