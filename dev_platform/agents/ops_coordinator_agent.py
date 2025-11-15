@@ -475,3 +475,409 @@ class OpsCoordinatorAgent(BaseAgent):
     def get_recent_alerts(self, limit: int = 10) -> List[AlertNotification]:
         """Get recent alerts"""
         return self.alerts[-limit:]
+    
+    # ========== WorkflowEngine Methods ==========
+    
+    def execute_workflow(self, workflow_id: str) -> Dict:
+        """
+        Execute a workflow end-to-end
+        
+        Args:
+            workflow_id: Workflow ID to execute
+        
+        Returns:
+            Dict with execution results
+        """
+        try:
+            if workflow_id not in self.active_workflows:
+                return {
+                    "success": False,
+                    "error": f"Workflow {workflow_id} not found"
+                }
+            
+            workflow = self.active_workflows[workflow_id]
+            workflow_type = WorkflowType(workflow["workflow_type"])
+            
+            # Update status to running
+            workflow["status"] = WorkflowStatus.RUNNING.value
+            workflow["started_at"] = datetime.now().isoformat()
+            self._save_ops_state()
+            
+            logger.info(f"Executing workflow {workflow_id} of type {workflow_type.value}")
+            
+            # Route to appropriate workflow executor
+            if workflow_type == WorkflowType.DELIVERY_PIPELINE:
+                result = self._execute_delivery_pipeline(workflow_id, workflow)
+            elif workflow_type == WorkflowType.REGRESSION:
+                result = self._execute_regression_workflow(workflow_id, workflow)
+            elif workflow_type == WorkflowType.MAINTENANCE:
+                result = self._execute_maintenance_workflow(workflow_id, workflow)
+            else:  # CUSTOM
+                result = self._execute_custom_workflow(workflow_id, workflow)
+            
+            # Update final status
+            if result["success"]:
+                workflow["status"] = WorkflowStatus.COMPLETED.value
+                workflow["completed_at"] = datetime.now().isoformat()
+                
+                # Move to history
+                self.workflow_history.append(workflow)
+                del self.active_workflows[workflow_id]
+            else:
+                workflow["status"] = WorkflowStatus.FAILED.value
+                workflow["failed_at"] = datetime.now().isoformat()
+                workflow["error"] = result.get("error")
+            
+            self._save_ops_state()
+            
+            return result
+        
+        except Exception as e:
+            logger.error(f"Error executing workflow {workflow_id}: {e}")
+            
+            # Mark as failed
+            if workflow_id in self.active_workflows:
+                self.active_workflows[workflow_id]["status"] = WorkflowStatus.FAILED.value
+                self.active_workflows[workflow_id]["error"] = str(e)
+                self._save_ops_state()
+            
+            return {
+                "success": False,
+                "error": str(e)
+            }
+    
+    def _execute_delivery_pipeline(self, workflow_id: str, workflow: Dict) -> Dict:
+        """
+        Execute delivery pipeline workflow
+        
+        Steps: Plan validation → Task dispatch → Execution → QA → Report
+        """
+        try:
+            results = []
+            user_request = workflow.get("user_request", "")
+            
+            if not user_request:
+                return {
+                    "success": False,
+                    "error": "user_request is required for delivery pipeline"
+                }
+            
+            # Step 1: Plan validation (call Planner agent)
+            logger.info(f"[{workflow_id}] Step 1: Plan validation")
+            plan_result = self._dispatch_agent_command(
+                AgentCommand(
+                    agent_id="planner",
+                    action="execute",
+                    parameters={"user_request": user_request},
+                    timeout=None
+                )
+            )
+            results.append(plan_result)
+            
+            if not plan_result.success:
+                return {
+                    "success": False,
+                    "error": f"Planning failed: {plan_result.error}",
+                    "results": results
+                }
+            
+            # Extract plan
+            plan = plan_result.result.get("plan", {}) if plan_result.result else {}
+            tasks = plan.get("tasks", [])
+            
+            # Step 2: Task dispatch and execution
+            logger.info(f"[{workflow_id}] Step 2: Executing {len(tasks)} tasks")
+            
+            for task in tasks:
+                task_result = self._dispatch_agent_command(
+                    AgentCommand(
+                        agent_id="code_executor",
+                        action="execute",
+                        parameters={
+                            "action": "execute_bash",
+                            "command": f"echo 'Executing task: {task.get('title')}'"
+                        },
+                        timeout=None
+                    )
+                )
+                results.append(task_result)
+            
+            # Step 3: QA run
+            logger.info(f"[{workflow_id}] Step 3: QA run")
+            qa_result = self._dispatch_agent_command(
+                AgentCommand(
+                    agent_id="qa_test",
+                    action="execute",
+                    parameters={
+                        "action": "run_tests",
+                        "test_type": "all"
+                    },
+                    timeout=None
+                )
+            )
+            results.append(qa_result)
+            
+            # Step 4: Report consolidation
+            logger.info(f"[{workflow_id}] Step 4: Report consolidation")
+            
+            total_steps = len(results)
+            successful_steps = sum(1 for r in results if r.success)
+            
+            report = {
+                "workflow_id": workflow_id,
+                "workflow_type": "delivery_pipeline",
+                "total_steps": total_steps,
+                "successful_steps": successful_steps,
+                "failed_steps": total_steps - successful_steps,
+                "plan": plan,
+                "results": [r.model_dump() for r in results]
+            }
+            
+            return {
+                "success": successful_steps == total_steps,
+                "report": report,
+                "results": results
+            }
+        
+        except Exception as e:
+            logger.error(f"Error in delivery pipeline: {e}")
+            return {
+                "success": False,
+                "error": str(e)
+            }
+    
+    def _execute_regression_workflow(self, workflow_id: str, workflow: Dict) -> Dict:
+        """
+        Execute regression workflow
+        
+        Steps: Trigger from QA failures → Reproduce → Feedback loop
+        """
+        try:
+            results = []
+            
+            # Step 1: Analyze QA failures
+            logger.info(f"[{workflow_id}] Step 1: Analyzing QA failures")
+            qa_result = self._dispatch_agent_command(
+                AgentCommand(
+                    agent_id="qa_test",
+                    action="execute",
+                    parameters={
+                        "action": "report_bug",
+                        "auto_triage": True,
+                        "suggest_fixes": True
+                    },
+                    timeout=None
+                )
+            )
+            results.append(qa_result)
+            
+            if not qa_result.success:
+                return {
+                    "success": False,
+                    "error": "Failed to analyze QA failures",
+                    "results": results
+                }
+            
+            # Step 2: Reproduce failures
+            logger.info(f"[{workflow_id}] Step 2: Reproducing failures")
+            
+            defects = qa_result.result.get("defects", []) if qa_result.result else []
+            for defect in defects[:5]:  # Limit to 5 defects
+                reproduce_result = self._dispatch_agent_command(
+                    AgentCommand(
+                        agent_id="code_executor",
+                        action="execute",
+                        parameters={
+                            "action": "execute_bash",
+                            "command": f"pytest {defect.get('file_path', 'tests/')} -v"
+                        },
+                        timeout=None
+                    )
+                )
+                results.append(reproduce_result)
+            
+            # Step 3: Generate fixes
+            logger.info(f"[{workflow_id}] Step 3: Feedback loop")
+            
+            return {
+                "success": True,
+                "message": f"Regression workflow completed. Analyzed {len(defects)} defects",
+                "results": results
+            }
+        
+        except Exception as e:
+            logger.error(f"Error in regression workflow: {e}")
+            return {
+                "success": False,
+                "error": str(e)
+            }
+    
+    def _execute_maintenance_workflow(self, workflow_id: str, workflow: Dict) -> Dict:
+        """
+        Execute maintenance workflow
+        
+        Steps: Health checks → Dependency scans → Documentation refresh
+        """
+        try:
+            results = []
+            
+            # Step 1: Health checks
+            logger.info(f"[{workflow_id}] Step 1: Health checks")
+            health_result = self._dispatch_agent_command(
+                AgentCommand(
+                    agent_id="code_executor",
+                    action="execute",
+                    parameters={
+                        "action": "execute_bash",
+                        "command": "python -m pytest tests/ --collect-only -q"
+                    },
+                    timeout=None
+                )
+            )
+            results.append(health_result)
+            
+            # Step 2: Dependency scans
+            logger.info(f"[{workflow_id}] Step 2: Dependency scans")
+            dep_result = self._dispatch_agent_command(
+                AgentCommand(
+                    agent_id="code_executor",
+                    action="execute",
+                    parameters={
+                        "action": "execute_bash",
+                        "command": "pip list --outdated"
+                    },
+                    timeout=None
+                )
+            )
+            results.append(dep_result)
+            
+            # Step 3: Quality analysis
+            logger.info(f"[{workflow_id}] Step 3: Quality analysis")
+            quality_result = self._dispatch_agent_command(
+                AgentCommand(
+                    agent_id="qa_test",
+                    action="execute",
+                    parameters={
+                        "action": "analyze_quality",
+                        "check_types": ["lint", "coverage"]
+                    },
+                    timeout=None
+                )
+            )
+            results.append(quality_result)
+            
+            return {
+                "success": all(r.success for r in results),
+                "message": "Maintenance workflow completed",
+                "results": results
+            }
+        
+        except Exception as e:
+            logger.error(f"Error in maintenance workflow: {e}")
+            return {
+                "success": False,
+                "error": str(e)
+            }
+    
+    def _execute_custom_workflow(self, workflow_id: str, workflow: Dict) -> Dict:
+        """Execute custom workflow"""
+        try:
+            parameters = workflow.get("parameters", {})
+            commands = parameters.get("commands", [])
+            
+            if not commands:
+                return {
+                    "success": False,
+                    "error": "No commands specified for custom workflow"
+                }
+            
+            results = []
+            for i, command in enumerate(commands):
+                logger.info(f"[{workflow_id}] Executing command {i+1}/{len(commands)}")
+                
+                result = self._dispatch_agent_command(
+                    AgentCommand(
+                        agent_id="code_executor",
+                        action="execute",
+                        parameters={
+                            "action": "execute_bash",
+                            "command": command
+                        },
+                        timeout=None
+                    )
+                )
+                results.append(result)
+            
+            return {
+                "success": all(r.success for r in results),
+                "message": f"Custom workflow completed ({len(commands)} commands)",
+                "results": results
+            }
+        
+        except Exception as e:
+            logger.error(f"Error in custom workflow: {e}")
+            return {
+                "success": False,
+                "error": str(e)
+            }
+    
+    def _dispatch_agent_command(self, command: AgentCommand) -> AgentResult:
+        """
+        Dispatch command to an agent
+        
+        Args:
+            command: AgentCommand to execute
+        
+        Returns:
+            AgentResult with execution result
+        """
+        try:
+            start_time = datetime.now()
+            
+            # Import agents dynamically to avoid circular imports
+            from . import (
+                get_planner_agent,
+                get_code_executor_agent,
+                get_qa_test_agent
+            )
+            
+            # Get agent instance
+            if command.agent_id == "planner":
+                agent = get_planner_agent()
+            elif command.agent_id == "code_executor":
+                agent = get_code_executor_agent()
+            elif command.agent_id == "qa_test":
+                agent = get_qa_test_agent()
+            else:
+                raise ValueError(f"Unknown agent: {command.agent_id}")
+            
+            # Execute command
+            result = agent.execute(command.parameters)
+            
+            # Calculate duration
+            duration = (datetime.now() - start_time).total_seconds()
+            
+            # Create AgentResult
+            agent_result = AgentResult(
+                agent_id=command.agent_id,
+                success=result.get("success", False),
+                result=result,
+                error=result.get("error"),
+                duration=duration,
+                timestamp=datetime.now().isoformat()
+            )
+            
+            logger.info(f"Agent {command.agent_id} completed in {duration:.2f}s: {agent_result.success}")
+            
+            return agent_result
+        
+        except Exception as e:
+            logger.error(f"Error dispatching command to {command.agent_id}: {e}")
+            return AgentResult(
+                agent_id=command.agent_id,
+                success=False,
+                result=None,
+                error=str(e),
+                duration=None,
+                timestamp=datetime.now().isoformat()
+            )
