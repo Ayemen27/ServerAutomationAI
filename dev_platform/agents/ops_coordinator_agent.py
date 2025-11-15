@@ -105,17 +105,12 @@ class OpsCoordinatorAgent(BaseAgent):
         Ensure storage schema is initialized (sync helper for sync methods)
         
         This is a safety check for synchronous methods that need to persist data.
+        Uses _safe_async_run() to handle both sync and async contexts correctly.
         """
         if not self._storage_initialized:
             try:
-                loop = asyncio.new_event_loop()
-                asyncio.set_event_loop(loop)
-                try:
-                    loop.run_until_complete(self.initialize_async())
-                finally:
-                    loop.close()
-                    # Restore to no event loop to avoid conflicts
-                    asyncio.set_event_loop(None)
+                # Use _safe_async_run() to handle both sync and async contexts
+                self._safe_async_run(self.initialize_async())
             except Exception as e:
                 logger.error(f"Failed to initialize storage: {e}", exc_info=True)
                 raise RuntimeError(f"Storage initialization required before workflow operations: {e}")

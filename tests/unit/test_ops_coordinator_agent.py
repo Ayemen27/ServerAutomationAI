@@ -586,18 +586,21 @@ class TestAsyncContextRegression:
         assert "workflow_id" in result
         workflow_id = result["workflow_id"]
         
-        # Test other sync methods
-        status = agent.get_workflow_status(workflow_id)
-        assert status is not None
+        # Test other sync methods (pass dict with workflow_id)
+        status = agent.get_workflow_status({"workflow_id": workflow_id})
+        assert status["success"] is True
         
-        # Test pause (if workflow supports it)
-        pause_result = agent.pause_workflow(workflow_id)
+        # Set workflow to running state first (required for pause)
+        agent.active_workflows[workflow_id]["status"] = "running"
+        
+        # Test pause
+        pause_result = agent.pause_workflow({"workflow_id": workflow_id})
         assert pause_result["success"] is True
         
         # Test resume
-        resume_result = agent.resume_workflow(workflow_id)
+        resume_result = agent.resume_workflow({"workflow_id": workflow_id})
         assert resume_result["success"] is True
         
         # Test cancel
-        cancel_result = agent.cancel_workflow(workflow_id)
+        cancel_result = agent.cancel_workflow({"workflow_id": workflow_id})
         assert cancel_result["success"] is True
