@@ -3,6 +3,7 @@ Pydantic Schemas for Agent Data Validation
 """
 
 from typing import List, Dict, Optional
+from enum import Enum
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -137,3 +138,145 @@ class ExecutionResult(BaseModel):
     error: Optional[str] = Field(None, description="Error message if any")
     returncode: Optional[int] = Field(None, description="Return code (for bash)")
     timestamp: Optional[str] = Field(None, description="Execution timestamp")
+
+
+# ========== QA/Test Agent Schemas ==========
+
+
+class TestStatus(str, Enum):
+    """Test execution status"""
+    PASSED = "passed"
+    FAILED = "failed"
+    SKIPPED = "skipped"
+    ERROR = "error"
+    RUNNING = "running"
+
+
+class SeverityLevel(str, Enum):
+    """Bug/Issue severity level"""
+    CRITICAL = "critical"
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+    INFO = "info"
+
+
+class TestResult(BaseModel):
+    """Schema for individual test result"""
+    test_name: str = Field(..., description="Name of the test")
+    status: TestStatus = Field(..., description="Test status")
+    duration: Optional[float] = Field(None, description="Test duration in seconds")
+    error_message: Optional[str] = Field(None, description="Error message if failed")
+    traceback: Optional[str] = Field(None, description="Full traceback if failed")
+    file_path: Optional[str] = Field(None, description="Test file path")
+    line_number: Optional[int] = Field(None, description="Line number in test file")
+
+
+class QualityGate(BaseModel):
+    """Schema for quality gate check"""
+    name: str = Field(..., description="Gate name (e.g., 'coverage', 'lint')")
+    passed: bool = Field(..., description="Whether gate passed")
+    threshold: Optional[float] = Field(None, description="Required threshold")
+    actual_value: Optional[float] = Field(None, description="Actual measured value")
+    message: Optional[str] = Field(None, description="Gate status message")
+
+
+class DefectRecord(BaseModel):
+    """Schema for bug/defect record"""
+    id: str = Field(..., description="Unique defect ID")
+    severity: SeverityLevel = Field(..., description="Defect severity")
+    title: str = Field(..., min_length=1, description="Short title")
+    description: str = Field(..., description="Detailed description")
+    file_path: Optional[str] = Field(None, description="File where defect was found")
+    line_number: Optional[int] = Field(None, description="Line number")
+    suggested_fix: Optional[str] = Field(None, description="AI-suggested fix")
+    created_at: Optional[str] = Field(None, description="Creation timestamp")
+
+
+class RunTestsRequest(BaseModel):
+    """Schema for running tests"""
+    action: str = Field("run_tests", description="Must be 'run_tests'")
+    test_type: str = Field("all", description="Type: all, unit, integration, specific")
+    test_path: Optional[str] = Field(None, description="Specific test file or directory")
+    test_pattern: Optional[str] = Field(None, description="Test name pattern (e.g., 'test_*')")
+    coverage: bool = Field(True, description="Generate coverage report")
+    verbose: bool = Field(False, description="Verbose output")
+    
+    @field_validator('test_type')
+    @classmethod
+    def validate_test_type(cls, v):
+        """Validate test type"""
+        valid_types = ['all', 'unit', 'integration', 'specific']
+        if v not in valid_types:
+            raise ValueError(f"Invalid test_type. Must be one of: {', '.join(valid_types)}")
+        return v
+
+
+class RunTestsResponse(BaseModel):
+    """Schema for test run results"""
+    success: bool = Field(..., description="Whether test run completed")
+    total_tests: int = Field(0, description="Total number of tests")
+    passed: int = Field(0, description="Number of passed tests")
+    failed: int = Field(0, description="Number of failed tests")
+    skipped: int = Field(0, description="Number of skipped tests")
+    errors: int = Field(0, description="Number of errors")
+    duration: float = Field(0.0, description="Total duration in seconds")
+    coverage: Optional[float] = Field(None, description="Code coverage percentage")
+    test_results: List[TestResult] = Field(default_factory=list, description="Individual test results")
+    summary: Optional[str] = Field(None, description="Summary message")
+
+
+class AnalyzeQualityRequest(BaseModel):
+    """Schema for code quality analysis"""
+    action: str = Field("analyze_quality", description="Must be 'analyze_quality'")
+    file_path: Optional[str] = Field(None, description="Specific file to analyze (None = all)")
+    check_types: List[str] = Field(default_factory=lambda: ["lint", "complexity", "coverage"], 
+                                    description="Types of checks: lint, complexity, coverage, security")
+    thresholds: Optional[Dict[str, float]] = Field(None, description="Quality thresholds")
+
+
+class AnalyzeQualityResponse(BaseModel):
+    """Schema for quality analysis results"""
+    success: bool = Field(..., description="Whether analysis completed")
+    quality_gates: List[QualityGate] = Field(default_factory=list, description="Quality gate results")
+    overall_passed: bool = Field(..., description="Whether all gates passed")
+    lint_issues: int = Field(0, description="Number of lint issues")
+    complexity_score: Optional[float] = Field(None, description="Code complexity score")
+    coverage: Optional[float] = Field(None, description="Code coverage percentage")
+    recommendations: List[str] = Field(default_factory=list, description="Improvement recommendations")
+
+
+class ReportBugRequest(BaseModel):
+    """Schema for bug reporting"""
+    action: str = Field("report_bug", description="Must be 'report_bug'")
+    test_results: Optional[List[TestResult]] = Field(None, description="Test results to analyze")
+    auto_triage: bool = Field(True, description="Auto-assign severity")
+    suggest_fixes: bool = Field(True, description="Generate fix suggestions")
+
+
+class ReportBugResponse(BaseModel):
+    """Schema for bug report"""
+    success: bool = Field(..., description="Whether report was generated")
+    defects: List[DefectRecord] = Field(default_factory=list, description="Found defects")
+    critical_count: int = Field(0, description="Number of critical bugs")
+    high_count: int = Field(0, description="Number of high priority bugs")
+    total_count: int = Field(0, description="Total defects found")
+    summary: Optional[str] = Field(None, description="Report summary")
+
+
+class GenerateTestsRequest(BaseModel):
+    """Schema for test generation"""
+    action: str = Field("generate_tests", description="Must be 'generate_tests'")
+    file_path: str = Field(..., description="File to generate tests for")
+    test_type: str = Field("unit", description="Type: unit, integration, e2e")
+    framework: str = Field("pytest", description="Test framework: pytest, unittest, etc")
+    coverage_target: Optional[float] = Field(None, ge=0, le=100, description="Target coverage %")
+
+
+class GenerateTestsResponse(BaseModel):
+    """Schema for generated tests"""
+    success: bool = Field(..., description="Whether tests were generated")
+    test_file_path: Optional[str] = Field(None, description="Path to generated test file")
+    test_code: Optional[str] = Field(None, description="Generated test code")
+    tests_count: int = Field(0, description="Number of tests generated")
+    estimated_coverage: Optional[float] = Field(None, description="Estimated coverage increase")
