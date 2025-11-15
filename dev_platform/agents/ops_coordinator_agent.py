@@ -1601,7 +1601,7 @@ class OpsCoordinatorAgent(BaseAgent):
             results = []
             total_steps = 3
             
-            # Step 1: Analyze QA failures
+            # Step 1: Run tests to identify failures
             if cancel_event.is_set():
                 return {"success": False, "cancelled": True, "error": "Cancelled"}
             
@@ -1610,27 +1610,23 @@ class OpsCoordinatorAgent(BaseAgent):
                 "current_step": 1,
                 "total_steps": total_steps,
                 "progress_percent": 33.0,
-                "message": "Analyzing QA failures..."
+                "message": "🧪 Running tests to identify failures..."
             })
             
-            qa_result = self._dispatch_agent_command(
+            test_result = await self._dispatch_agent_command_async(
                 AgentCommand(
                     agent_id="qa_test",
-                    action="execute",
+                    action="run_tests",
                     parameters={
-                        "action": "report_bug",
-                        "auto_triage": True,
-                        "suggest_fixes": True
+                        "test_type": "all",
+                        "coverage": False
                     },
                     timeout=None
                 )
             )
-            results.append(qa_result)
+            results.append(test_result)
             
-            if not qa_result.success:
-                return {"success": False, "error": "Failed to analyze QA failures"}
-            
-            # Step 2: Reproduce failures
+            # Step 2: Analyze quality and identify issues
             if cancel_event.is_set():
                 return {"success": False, "cancelled": True, "error": "Cancelled"}
             
@@ -1639,29 +1635,24 @@ class OpsCoordinatorAgent(BaseAgent):
                 "current_step": 2,
                 "total_steps": total_steps,
                 "progress_percent": 66.0,
-                "message": "Reproducing failures..."
+                "message": "🔍 Analyzing code quality..."
             })
             
-            defects = qa_result.result.get("defects", []) if qa_result.result else []
-            for i, defect in enumerate(defects[:5]):
-                if cancel_event.is_set():
-                    return {"success": False, "cancelled": True, "error": "Cancelled"}
-                
-                reproduce_result = self._dispatch_agent_command(
-                    AgentCommand(
-                        agent_id="code_executor",
-                        action="execute",
-                        parameters={
-                            "action": "execute_bash",
-                            "command": f"pytest {defect.get('file_path', 'tests/')} -v"
-                        },
-                        timeout=None
-                    )
+            qa_result = await self._dispatch_agent_command_async(
+                AgentCommand(
+                    agent_id="qa_test",
+                    action="analyze_quality",
+                    parameters={
+                        "file_path": ".",
+                        "tools": [],
+                        "options": {"quality_threshold": 70}
+                    },
+                    timeout=None
                 )
-                results.append(reproduce_result)
-                await asyncio.sleep(0)
+            )
+            results.append(qa_result)
             
-            # Step 3: Feedback loop
+            # Step 3: Consolidate results
             if cancel_event.is_set():
                 return {"success": False, "cancelled": True, "error": "Cancelled"}
             
@@ -1670,12 +1661,19 @@ class OpsCoordinatorAgent(BaseAgent):
                 "current_step": 3,
                 "total_steps": total_steps,
                 "progress_percent": 100.0,
-                "message": "Feedback loop completed"
+                "message": "📊 Consolidating results..."
             })
+            
+            # Extract quality report
+            qa_report = qa_result.result.get("report", {}) if qa_result.result else {}
+            quality_score = qa_report.get("quality_score", 0) if isinstance(qa_report, dict) else 0
+            total_issues = qa_report.get("total_issues", 0) if isinstance(qa_report, dict) else 0
             
             return {
                 "success": True,
-                "message": f"Regression workflow completed. Analyzed {len(defects)} defects",
+                "message": f"Regression workflow completed. Quality score: {quality_score:.1f}, Issues: {total_issues}",
+                "quality_score": quality_score,
+                "total_issues": total_issues,
                 "results": results
             }
         
@@ -1695,7 +1693,7 @@ class OpsCoordinatorAgent(BaseAgent):
             results = []
             total_steps = 3
             
-            # Step 1: Health checks
+            # Step 1: Run tests for health check
             if cancel_event.is_set():
                 return {"success": False, "cancelled": True, "error": "Cancelled"}
             
@@ -1704,23 +1702,23 @@ class OpsCoordinatorAgent(BaseAgent):
                 "current_step": 1,
                 "total_steps": total_steps,
                 "progress_percent": 33.0,
-                "message": "Running health checks..."
+                "message": "🏥 Running health checks..."
             })
             
-            health_result = self._dispatch_agent_command(
+            health_result = await self._dispatch_agent_command_async(
                 AgentCommand(
-                    agent_id="code_executor",
-                    action="execute",
+                    agent_id="qa_test",
+                    action="run_tests",
                     parameters={
-                        "action": "execute_bash",
-                        "command": "python -m pytest tests/ --collect-only -q"
+                        "test_type": "all",
+                        "coverage": True
                     },
                     timeout=None
                 )
             )
             results.append(health_result)
             
-            # Step 2: Dependency scans
+            # Step 2: Analyze code quality (includes complexity, security, lint)
             if cancel_event.is_set():
                 return {"success": False, "cancelled": True, "error": "Cancelled"}
             
@@ -1729,23 +1727,24 @@ class OpsCoordinatorAgent(BaseAgent):
                 "current_step": 2,
                 "total_steps": total_steps,
                 "progress_percent": 66.0,
-                "message": "Scanning dependencies..."
+                "message": "🔍 Analyzing code quality..."
             })
             
-            dep_result = self._dispatch_agent_command(
+            quality_result = await self._dispatch_agent_command_async(
                 AgentCommand(
-                    agent_id="code_executor",
-                    action="execute",
+                    agent_id="qa_test",
+                    action="analyze_quality",
                     parameters={
-                        "action": "execute_bash",
-                        "command": "pip list --outdated"
+                        "file_path": ".",
+                        "tools": [],  # Use all QA tools
+                        "options": {"quality_threshold": 75}
                     },
                     timeout=None
                 )
             )
-            results.append(dep_result)
+            results.append(quality_result)
             
-            # Step 3: Quality analysis
+            # Step 3: Consolidate report
             if cancel_event.is_set():
                 return {"success": False, "cancelled": True, "error": "Cancelled"}
             
@@ -1754,25 +1753,20 @@ class OpsCoordinatorAgent(BaseAgent):
                 "current_step": 3,
                 "total_steps": total_steps,
                 "progress_percent": 100.0,
-                "message": "Analyzing code quality..."
+                "message": "📊 Consolidating maintenance report..."
             })
             
-            quality_result = self._dispatch_agent_command(
-                AgentCommand(
-                    agent_id="qa_test",
-                    action="execute",
-                    parameters={
-                        "action": "analyze_quality",
-                        "check_types": ["lint", "coverage"]
-                    },
-                    timeout=None
-                )
-            )
-            results.append(quality_result)
+            # Extract metrics
+            qa_report = quality_result.result.get("report", {}) if quality_result.result else {}
+            quality_score = qa_report.get("quality_score", 0) if isinstance(qa_report, dict) else 0
+            test_results = health_result.result.get("test_result", {}) if health_result.result else {}
+            tests_passed = test_results.get("passed", 0) if isinstance(test_results, dict) else 0
             
             return {
                 "success": all(r.success for r in results),
-                "message": "Maintenance workflow completed",
+                "message": f"Maintenance complete. Quality: {quality_score:.1f}, Tests: {tests_passed}",
+                "quality_score": quality_score,
+                "tests_passed": tests_passed,
                 "results": results
             }
         
