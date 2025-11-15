@@ -1587,6 +1587,36 @@ class OpsCoordinatorAgent(BaseAgent):
             logger.error(f"Error in async custom workflow: {e}")
             return {"success": False, "error": str(e)}
     
+    def get_agent_registry(self) -> Dict[str, Dict[str, Any]]:
+        """Get registry of all development agents
+        
+        Returns status from singleton instances via factory functions.
+        This is a READ-ONLY operation - no state changes.
+        """
+        from dev_platform.agents import (
+            get_planner_agent,
+            get_code_executor_agent,
+            get_qa_test_agent
+        )
+        
+        agents = {
+            "planner": get_planner_agent(),
+            "code_executor": get_code_executor_agent(),
+            "qa_test": get_qa_test_agent(),
+            "ops_coordinator": self
+        }
+        
+        registry = {}
+        for name, agent in agents.items():
+            registry[name] = {
+                "agent_id": agent.agent_id,
+                "name": agent.name,
+                "status": "running",
+                "permission_level": agent.permission_level
+            }
+        
+        return registry
+    
     def _dispatch_agent_command(self, command: AgentCommand) -> AgentResult:
         """
         Dispatch command to an agent

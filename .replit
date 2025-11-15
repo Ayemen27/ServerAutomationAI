@@ -19,6 +19,10 @@ author = "agent"
 task = "workflow.run"
 args = "ai-multi-agent-system"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "web-dashboard"
+
 [[workflows.workflow]]
 name = "ai-multi-agent-system"
 author = "agent"
@@ -29,3 +33,19 @@ args = "python main.py start"
 
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow]]
+name = "web-dashboard"
+author = "agent"
+
+[workflows.workflow.metadata]
+outputType = "webview"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "PYTHONPATH=/home/runner/workspace python dev_platform/web_dashboard.py --host 0.0.0.0 --port 5000"
+waitForPort = 5000
+
+[[ports]]
+localPort = 5000
+externalPort = 80

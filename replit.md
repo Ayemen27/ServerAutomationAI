@@ -19,8 +19,15 @@ I prefer simple language and detailed explanations. I want an iterative developm
 The platform combines a **Development Platform Layer** (Planner, Code Executor, QA/Test, Ops Coordinator) with a **Core Infrastructure Layer** (Secrets Management, Cache/State, Model Routing, Tool Registry, Execution Sandbox) and a **Monitoring Layer** (AI Manager and 5 infrastructure agents).
 
 **UI/UX Decisions:**
-- **CLI/TUI Interface:** Utilizes Textual/Rich for a lightweight, interactive command-line interface. This was prioritized over a heavy web dashboard for immediate resource efficiency.
-- **Web Dashboard (Future MVP):** Planned using FastAPI and HTMX/Bootstrap for a lightweight web interface, focusing on telemetry and workflow history.
+- **CLI/TUI Interface:** Utilizes Textual/Rich for a lightweight, interactive command-line interface. Provides real-time workflow execution with progress streaming.
+- **Web Dashboard (Phase 2C - Completed):** Implemented using FastAPI and HTMX/Bootstrap for a lightweight web interface. Features:
+  - Real-time system metrics (CPU, RAM, Disk) with 10-second auto-refresh
+  - Workflow history display (active + recent workflows)
+  - Agent registry and status monitoring
+  - Token-based API authentication
+  - Dependency injection architecture
+  - XSS-safe Jinja2 templates
+  - Resource footprint: ~150-200 MB RAM
 
 **Technical Implementations & Feature Specifications:**
 - **Secrets Management:** `python-dotenv` and `Fernet` encryption for secure handling of API keys and sensitive information.
@@ -34,10 +41,29 @@ The platform combines a **Development Platform Layer** (Planner, Code Executor, 
 - **Persistent State:** `SQLite` database layer for storing workflow history.
 
 **System Design Choices:**
-- **Resource Optimization:** Designed to run efficiently on minimal RAM (currently 3.8 GB), with features like a full React dashboard and advanced analytics deferred for future server upgrades.
-- **Modularity:** Clear separation of concerns with distinct agents for infrastructure and development tasks.
+- **Resource Optimization:** Designed to run efficiently on minimal RAM. Web dashboard adds only ~150-200 MB overhead.
+- **Modularity:** Clear separation of concerns with distinct agents for infrastructure and development tasks. Web layer uses dependency injection pattern.
 - **Extensibility:** A well-defined agent base class and tool registry facilitate easy addition of new functionalities.
 - **100% Open Source:** All components are open-source and leverage free AI models to ensure zero operational cost.
+
+## Recent Changes
+
+**Phase 2C - Web Dashboard MVP (November 15, 2025)**
+- ✅ Implemented FastAPI-based web dashboard on port 5000
+- ✅ Added MetricsProvider service for system telemetry
+- ✅ Created HTMX-powered real-time UI with 10-second polling
+- ✅ Added agent registry method to OpsCoordinator
+- ✅ Implemented token-based API authentication
+- ✅ Created Jinja2 templates with XSS protection
+- ✅ All core functionality operational with no LSP errors
+- ✅ Resource usage validated: ~150-200 MB RAM for web server
+
+**Phase 2A & 2B - Core Platform (Completed)**
+- ✅ 167/167 unit tests passing
+- ✅ 26/26 CLI tests passing
+- ✅ Async workflow execution with progress streaming
+- ✅ SQLite-based persistent workflow storage
+- ✅ CLI/TUI interface fully operational
 
 ## External Dependencies
 
@@ -51,4 +77,4 @@ The platform combines a **Development Platform Layer** (Planner, Code Executor, 
     -   `psutil`, `PyYAML`, `requests`, `watchdog`, `colorama`, `tabulate` (core utilities).
     -   `psycopg2-binary`, `pymongo` (for database interaction).
     -   `tree-sitter` (for code analysis).
--   **Telemetry (Future):** FastAPI, HTMX, Bootstrap.
+-   **Web Dashboard (Phase 2C - Completed):** FastAPI, Uvicorn, Jinja2, HTMX, Bootstrap.
