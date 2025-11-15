@@ -1926,6 +1926,150 @@ class OpsCoordinatorAgent(BaseAgent):
                 timestamp=datetime.now().isoformat()
             )
     
+    async def _dispatch_agent_command_async(self, command: AgentCommand) -> AgentResult:
+        """
+        Async version of _dispatch_agent_command
+        
+        Dispatches commands to agents using their async methods directly.
+        Supports: Planner, Code Executor, QA/Test agents with async methods.
+        
+        Args:
+            command: AgentCommand to execute
+        
+        Returns:
+            AgentResult with execution result
+        """
+        try:
+            start_time = datetime.now()
+            
+            # Dry run mode - simulate success
+            if self.dry_run:
+                logger.info(f"[DRY RUN] Would dispatch async to {command.agent_id}: {command.action}")
+                await asyncio.sleep(0.001)  # Simulate async work
+                return AgentResult(
+                    agent_id=command.agent_id,
+                    success=True,
+                    result={"simulated": True, "action": command.action},
+                    error=None,
+                    duration=0.001,
+                    timestamp=datetime.now().isoformat()
+                )
+            
+            # Mock mode - use provided mock
+            if command.agent_id in self.mock_agents:
+                mock_result = self.mock_agents[command.agent_id]
+                if callable(mock_result):
+                    result = mock_result(command.parameters)
+                else:
+                    result = mock_result
+                
+                await asyncio.sleep(0.001)  # Simulate async work
+                return AgentResult(
+                    agent_id=command.agent_id,
+                    success=result.get("success", True),
+                    result=result,
+                    error=result.get("error"),
+                    duration=0.001,
+                    timestamp=datetime.now().isoformat()
+                )
+            
+            # Real async execution
+            from . import (
+                get_planner_agent,
+                get_code_executor_agent,
+                get_qa_test_agent
+            )
+            
+            # Get agent instance
+            if command.agent_id == "planner":
+                agent = get_planner_agent()
+            elif command.agent_id == "code_executor":
+                agent = get_code_executor_agent()
+            elif command.agent_id == "qa_test":
+                agent = get_qa_test_agent()
+            else:
+                raise ValueError(f"Unknown agent: {command.agent_id}")
+            
+            # Execute command asynchronously based on agent and action
+            result = {}
+            
+            if command.agent_id == "planner":
+                # PlannerAgent async methods
+                if command.action == "analyze_request" and hasattr(agent, "analyze_user_request_async"):
+                    plan_result = await agent.analyze_user_request_async(  # type: ignore
+                        command.parameters.get("user_request", "")
+                    )
+                    result = {"success": True, "plan": plan_result.model_dump()}
+                else:
+                    # Fallback to sync execute
+                    result = agent.execute(command.parameters)
+            
+            elif command.agent_id == "code_executor":
+                # CodeExecutorAgent async methods
+                action = command.parameters.get("action", "")
+                if action == "generate_code" and hasattr(agent, "generate_code_async"):
+                    code_result = await agent.generate_code_async(  # type: ignore
+                        command.parameters.get("task", {}),
+                        command.parameters.get("context", {})
+                    )
+                    result = {"success": True, "code": code_result}
+                elif action == "create_file_structure" and hasattr(agent, "create_file_structure_async"):
+                    await agent.create_file_structure_async(  # type: ignore
+                        command.parameters.get("structure", {})
+                    )
+                    result = {"success": True, "message": "File structure created"}
+                else:
+                    # Fallback to sync execute
+                    result = agent.execute(command.parameters)
+            
+            elif command.agent_id == "qa_test":
+                # QATestAgent async methods
+                action = command.parameters.get("action", "")
+                if action == "analyze_quality" and hasattr(agent, "analyze_quality_async"):
+                    qa_report = await agent.analyze_quality_async(  # type: ignore
+                        file_path=command.parameters.get("file_path", ""),
+                        tools=command.parameters.get("tools", []),
+                        options=command.parameters.get("options", {})
+                    )
+                    result = {"success": True, "report": qa_report.model_dump()}
+                elif action == "run_tests" and hasattr(agent, "run_tests_async"):
+                    test_result = await agent.run_tests_async(  # type: ignore
+                        test_type=command.parameters.get("test_type", "all"),
+                        coverage=command.parameters.get("coverage", False)
+                    )
+                    result = {"success": True, "test_result": test_result}
+                else:
+                    # Fallback to sync execute
+                    result = agent.execute(command.parameters)
+            
+            # Calculate duration
+            duration = (datetime.now() - start_time).total_seconds()
+            
+            # Create AgentResult
+            agent_result = AgentResult(
+                agent_id=command.agent_id,
+                success=result.get("success", False),
+                result=result,
+                error=result.get("error"),
+                duration=duration,
+                timestamp=datetime.now().isoformat()
+            )
+            
+            logger.info(f"Agent {command.agent_id} (async) completed in {duration:.2f}s: {agent_result.success}")
+            
+            return agent_result
+        
+        except Exception as e:
+            logger.error(f"Error dispatching async command to {command.agent_id}: {e}", exc_info=True)
+            return AgentResult(
+                agent_id=command.agent_id,
+                success=False,
+                result=None,
+                error=str(e),
+                duration=None,
+                timestamp=datetime.now().isoformat()
+            )
+    
     def get_persistent_history(self, limit: int = 100) -> List[Dict]:
         """
         Get workflow history from persistent storage (SQLite)
