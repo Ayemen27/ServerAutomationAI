@@ -103,6 +103,11 @@ class WorkflowScreen(Screen):
                 return
             
             self.workflow_id = result.get("workflow_id")
+            
+            if not self.workflow_id:
+                status_widget.update("❌ Error: Failed to get workflow ID")
+                return
+            
             status_widget.update(f"🚀 Starting workflow {self.workflow_id}...")
             
             # Start async execution
