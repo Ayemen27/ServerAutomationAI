@@ -61,8 +61,26 @@ The platform combines a **Development Platform Layer** (Planner, Code Executor, 
   - `delete`: Remove secrets securely
 - ✅ Created detailed security documentation (`docs/SECURITY_SETUP.md`)
 - ✅ Token rotation tested and working
-- 🚧 **Active Issue:** Dashboard UI authentication (401 errors on HTMX endpoints)
-- ⏳ Pending: Notification system enhancement
+- ✅ **Dashboard UI authentication fixed:** No more 401 errors, HTMX endpoints working correctly
+- ✅ **Notification credentials documented:** All Telegram and Email variables stored in SecretsManager:
+  - `TELEGRAM_BOT_TOKEN`: Telegram bot authentication token
+  - `TELEGRAM_CHAT_ID`: Target chat ID for notifications
+  - `SMTP_USER`: Email sender address
+  - `SMTP_PASSWORD`: Email authentication password
+  - `EMAIL_HOST`: SMTP server hostname
+  - `EMAIL_PORT`: SMTP server port
+  - `SUPPORT_EMAIL`: Support/recipient email address
+- ✅ Updated `configs/config.yaml` to reference environment variables from SecretsManager
+- ✅ Notifications enabled: Both Telegram and Email channels configured
+- ✅ **NotificationSystem Enhanced (v2.3.0):**
+  - Integrated SecretsManager for automatic credential loading
+  - Added retry logic with exponential backoff (1s → 2s → 4s)
+  - Implemented configuration validation with auto-disable
+  - Added `health_check()` API for channel status monitoring
+  - Added `dispatch()` unified notification API
+  - Backward compatible with existing code
+  - Comprehensive documentation in `docs/NOTIFICATION_SYSTEM_GUIDE.md`
+- ⏳ Pending: Integration tests for NotificationSystem
 - ⏳ Pending: Event Bus implementation
 - ⏳ Pending: Operational runbooks
 

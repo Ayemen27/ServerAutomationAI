@@ -31,23 +31,24 @@ database:
     auth_source: "admin"
 
 # Telegram Notification Configuration
+# All credentials are managed via SecretsManager (environment variables)
 notifications:
   telegram:
-    enabled: false
-    bot_token: "YOUR_TELEGRAM_BOT_TOKEN_HERE"
-    chat_id: "YOUR_CHAT_ID_HERE"
+    enabled: true
+    bot_token: "${TELEGRAM_BOT_TOKEN}"
+    chat_id: "${TELEGRAM_CHAT_ID}"
     api_url: "https://api.telegram.org/bot"
     timeout: 10
     retry_attempts: 3
   
   email:
-    enabled: false
-    smtp_server: "smtp.gmail.com"
-    smtp_port: 587
-    sender_email: "your-email@gmail.com"
-    sender_password: "your-app-password"
+    enabled: true
+    smtp_server: "${EMAIL_HOST}"
+    smtp_port: "${EMAIL_PORT}"
+    sender_email: "${SMTP_USER}"
+    sender_password: "${SMTP_PASSWORD}"
     recipient_emails:
-      - "admin@example.com"
+      - "${SUPPORT_EMAIL}"
     use_tls: true
     timeout: 30
 
