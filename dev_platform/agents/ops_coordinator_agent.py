@@ -2122,40 +2122,25 @@ class OpsCoordinatorAgent(BaseAgent):
             List of workflow dictionaries from persistent storage
         """
         try:
-            # If storage isn't initialized, return in-memory history
-            if not self._storage_initialized or not self.storage:
-                logger.warning("Storage not initialized, returning in-memory history")
+            # Ensure storage is initialized
+            self._ensure_storage_initialized()
+            
+            # Use _safe_async_run to execute async method in sync context
+            history = self._safe_async_run(
+                self.storage.get_workflow_history(limit=limit)
+            )
+            
+            if history is None:
+                logger.warning("Failed to get history from SQLite, falling back to in-memory")
                 return self.workflow_history
             
-            # Try to get or create event loop
-            try:
-                loop = asyncio.get_running_loop()
-                # If we're in async context, we can't use run_until_complete
-                # Fall back to in-memory history for now
-                logger.debug("Already in async context, returning in-memory history")
-                return self.workflow_history
-            except RuntimeError:
-                # No running loop, safe to create one
-                try:
-                    loop = asyncio.get_event_loop()
-                    if loop.is_running():
-                        logger.debug("Event loop running, returning in-memory history")
-                        return self.workflow_history
-                except RuntimeError:
-                    loop = asyncio.new_event_loop()
-                    asyncio.set_event_loop(loop)
-                
-                # Get history from database
-                history = loop.run_until_complete(
-                    self.storage.get_workflow_history(limit=limit)
-                )
-                
-                logger.debug(f"Retrieved {len(history)} workflows from persistent storage")
-                return history
+            logger.debug(f"Retrieved {len(history)} workflows from persistent storage (SQLite)")
+            return history
         
         except Exception as e:
             logger.error(f"Error getting persistent history: {e}", exc_info=True)
             # Fallback to in-memory history
+            logger.warning("Falling back to in-memory workflow history")
             return self.workflow_history
     
     async def get_persistent_history_async(self, limit: int = 100) -> List[Dict]:
