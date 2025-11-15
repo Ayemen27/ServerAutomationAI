@@ -18,12 +18,17 @@
 - 6 وكلاء يعملون على السيرفر الإنتاجي 24/7
 - نظام مراقبة ونسخ احتياطي
 
-### 🔄 Phase 1: Core Agent Platform (قيد التنفيذ)
-- إدارة أسرار خفيفة (python-dotenv + Fernet)
-- Cache & State (SQLite + diskcache)
-- Model Router (LiteLLM - نماذج مجانية)
-- Execution Sandbox
-- 12 أداة أساسية
+### 🔄 Phase 1: Core Agent Platform (75% مكتمل)
+- ✅ إدارة أسرار خفيفة (python-dotenv + Fernet) - SecretsManager
+- ✅ Cache & State (SQLite + diskcache) - CacheManager
+- ✅ Model Router (LiteLLM - نماذج مجانية) - ModelRouter
+- ✅ Execution Sandbox - حدود الموارد والعزل
+- ✅ 12 أداة أساسية - ToolRegistry مع Lazy Loading
+- ✅ Agent Base Class - أساس جميع الوكلاء
+- ✅ Planner Agent - التخطيط وفهم طلبات المستخدم
+- 🔄 Code Executor Agent - (التالي)
+- 🔄 QA/Test Agent - (التالي)
+- 🔄 Ops Coordinator - (التالي)
 
 ### 📋 Phase 2: Developer UX (مخطط)
 - CLI/TUI واجهة تفاعلية
@@ -82,25 +87,30 @@
 
 ### وكلاء التطوير (Development Agents) 🔄
 
-#### 7. Planner Agent (المخطط) - قيد التطوير
-- فهم طلبات المستخدم
-- تخطيط المشاريع والتطبيقات
-- تحليل المتطلبات وإنشاء خطة التنفيذ
+#### 7. Planner Agent (المخطط) - ✅ مكتمل
+- ✅ فهم طلبات المستخدم وتحليلها
+- ✅ تخطيط المشاريع والتطبيقات
+- ✅ تحليل المتطلبات وإنشاء خطة التنفيذ
+- ✅ اقتراح التقنيات والبنية المعمارية
+- ✅ تقسيم المهام الكبيرة إلى مهام صغيرة قابلة للتنفيذ
 
-#### 8. Code Executor Agent (منفذ الكود) - مخطط
+#### 8. Code Executor Agent (منفذ الكود) - التالي
 - كتابة وتعديل الأكواد
 - تثبيت الحزم والمكتبات
 - تنفيذ الأوامر والسكريبتات
+- تتبع التغييرات في الكود
 
-#### 9. QA/Test Agent (الاختبار والجودة) - مخطط
+#### 9. QA/Test Agent (الاختبار والجودة) - التالي
 - اختبار التطبيقات تلقائياً
 - إصلاح الأخطاء
 - التحقق من الجودة
+- تشغيل اختبارات Unit و Integration
 
-#### 10. Ops Coordinator (منسق العمليات) - مخطط
-- تنسيق الوكلاء
+#### 10. Ops Coordinator (منسق العمليات) - التالي
+- تنسيق بين جميع الوكلاء
 - إدارة Workflows
 - واجهة CLI/TUI
+- تقارير التقدم
 
 ## البنية المعمارية
 
@@ -158,11 +168,31 @@ python main.py help
 
 ## الملفات الرئيسية
 
+### البنية التحتية
 - `main.py` - نقطة الدخول الرئيسية
 - `agent_manager.py` - مدير دورة حياة الوكلاء
 - `configs/config.yaml` - التكوين المركزي
-- `agents/` - جميع الوكلاء الستة
-- `tools/` - الأدوات المساعدة
+- `agents/` - جميع الوكلاء (6 بنية تحتية + 1 تطوير حالياً)
+
+### منصة التطوير (dev_platform/)
+- `core/` - المكونات الأساسية:
+  - `secrets_manager.py` - إدارة API Keys والأسرار
+  - `cache_manager.py` - Cache والحالة (SQLite + diskcache)
+  - `model_router.py` - توجيه النماذج المجانية (LiteLLM)
+  - `tool_registry.py` - تسجيل وإدارة الأدوات الـ12
+  - `sandbox.py` - تنفيذ آمن مع حدود الموارد
+
+- `tools/` - 12 أداة أساسية:
+  - `file_ops.py` - read/write/list/delete files
+  - `code_executor.py` - execute bash/python
+  - `package_manager.py` - install/list packages
+  - `code_analyzer.py` - search code/analyze dependencies
+  - `database_tools.py` - execute SQL
+  - `workflow_tools.py` - run predefined workflows
+
+- `agents/` - وكلاء التطوير:
+  - `base_agent.py` - Base class لجميع الوكلاء
+  - `planner_agent.py` - التخطيط والتحليل ✅
 
 ## السجلات
 
