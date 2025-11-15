@@ -51,7 +51,8 @@ class CodeExecutorAgent(BaseAgent):
         """Lazy load code generation tools"""
         if not self._code_generator:
             from ..tools.code_generator import CodeGenerator
-            self._code_generator = CodeGenerator(model_router=self.model_router)
+            # BaseAgent uses self.model as the ModelRouter instance
+            self._code_generator = CodeGenerator(model_router=self.model)
         
         if not self._dependency_manager:
             from ..tools.dependency_manager import DependencyManager
@@ -350,16 +351,29 @@ class CodeExecutorAgent(BaseAgent):
         Returns:
             CodeGenerationResult with generated artifacts
         """
+        # Ensure tools are loaded BEFORE any operation
+        self._ensure_tools_loaded()
+        
         try:
-            self._ensure_tools_loaded()
-            
             task = request.task
             context = request.project_context
-            language = task.language or "python"
+            language = getattr(task, 'language', None) or "python"
             
             logger.info(f"Generating code for task: {task.title}")
             
+            # Validate request
+            if not task.title and not task.description:
+                return CodeGenerationResult(
+                    success=False,
+                    errors=["Task must have either title or description"],
+                    dependencies=None,
+                    execution_time_seconds=0.0
+                )
+            
             # Generate code using AI
+            if self._code_generator is None:
+                raise RuntimeError("Code generator not initialized")
+            
             result = await self._code_generator.generate_code(
                 task_description=task.description or task.title,
                 language=language,
@@ -370,22 +384,39 @@ class CodeExecutorAgent(BaseAgent):
             if not result.get("success"):
                 return CodeGenerationResult(
                     success=False,
-                    errors=[result.get("error", "Code generation failed")]
+                    errors=[result.get("error", "Code generation failed")],
+                    dependencies=None,
+                    execution_time_seconds=0.0
                 )
             
             # Create CodeArtifact
+            from dev_platform.agents.schemas import CodeLanguage
+            
+            # Validate and convert language to CodeLanguage enum
+            try:
+                lang_enum = CodeLanguage(language)
+            except ValueError:
+                logger.warning(f"Unsupported language '{language}', falling back to Python")
+                return CodeGenerationResult(
+                    success=False,
+                    errors=[f"Unsupported language: {language}. Supported: {', '.join([e.value for e in CodeLanguage])}"],
+                    dependencies=None,
+                    execution_time_seconds=0.0
+                )
+            
             artifact = CodeArtifact(
-                language=language,
+                language=lang_enum,
                 file_path=result.get("file_path", "main.py"),
                 content=result.get("code", ""),
                 description=result.get("description", ""),
                 dependencies=result.get("dependencies", []),
-                task_id=task.id
+                task_id=task.id,
+                is_entry_point=True
             )
             
             # Extract dependencies if any
             deps_config = None
-            if result.get("dependencies"):
+            if result.get("dependencies") and self._dependency_manager:
                 dep_result = self._dependency_manager.generate_dependency_file(
                     language=language,
                     dependencies=result["dependencies"],
@@ -413,89 +444,199 @@ class CodeExecutorAgent(BaseAgent):
             logger.error(f"Error generating code: {e}")
             return CodeGenerationResult(
                 success=False,
-                errors=[str(e)]
+                errors=[str(e)],
+                dependencies=None,
+                execution_time_seconds=0.0
             )
     
     async def create_file_structure(
         self,
         structure: ProjectStructure,
-        base_path: str = "."
+        base_path: str = ".",
+        overwrite: bool = False,
+        backup: bool = True
     ) -> Dict:
         """
-        Create project file structure from ProjectStructure
+        Create project file structure from ProjectStructure with conflict handling
         
         Args:
             structure: ProjectStructure with folders and files
             base_path: Base directory path
+            overwrite: Whether to overwrite existing files
+            backup: Whether to backup existing files before overwriting
         
         Returns:
-            Dict with 'success', 'files_created', 'folders_created'
+            Dict with 'success', 'files_created', 'folders_created', 'conflicts', 'backups'
         """
+        from pathlib import Path
+        import shutil
+        from datetime import datetime
+        
+        # Initialize tracking lists before try block
+        files_created = []
+        folders_created = []
+        conflicts = []
+        backups = []
+        
         try:
-            from pathlib import Path
-            
             base = Path(base_path)
-            files_created = []
-            folders_created = []
+            rollback_needed = False
             
-            logger.info(f"Creating file structure at {base_path}")
+            logger.info(f"Creating file structure at {base_path} (overwrite={overwrite}, backup={backup})")
             
-            # Create folders
-            for folder in structure.folders:
-                folder_path = base / folder
-                folder_path.mkdir(parents=True, exist_ok=True)
-                folders_created.append(str(folder_path))
-                logger.debug(f"Created folder: {folder_path}")
+            # Track created items for rollback
+            created_items = []
             
-            # Create files
-            for file_info in structure.files:
-                file_path = base / file_info["path"]
-                content = file_info.get("content", "")
+            try:
+                # Create folders
+                for folder in structure.folders:
+                    folder_path = base / folder
+                    if not folder_path.exists():
+                        folder_path.mkdir(parents=True, exist_ok=True)
+                        folders_created.append(str(folder_path))
+                        created_items.append(('folder', folder_path))
+                        logger.debug(f"Created folder: {folder_path}")
+                    else:
+                        logger.debug(f"Folder already exists: {folder_path}")
                 
-                # Ensure parent directory exists
-                file_path.parent.mkdir(parents=True, exist_ok=True)
+                # Create files
+                for file_info in structure.files:
+                    if isinstance(file_info, dict):
+                        path_str: str = file_info.get("path", "")  # type: ignore
+                        file_path = base / path_str
+                        content = file_info.get("content", "")
+                    else:
+                        # Handle string paths
+                        file_path = base / str(file_info)
+                        content = ""
+                    
+                    # Ensure parent directory exists
+                    file_path.parent.mkdir(parents=True, exist_ok=True)
+                    
+                    # Check for conflicts
+                    if file_path.exists():
+                        conflicts.append(str(file_path))
+                        
+                        if not overwrite:
+                            logger.warning(f"File already exists (skipping): {file_path}")
+                            continue
+                        
+                        # Backup existing file
+                        if backup:
+                            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                            backup_path = file_path.parent / f"{file_path.name}.backup_{timestamp}"
+                            shutil.copy2(file_path, backup_path)
+                            backups.append(str(backup_path))
+                            logger.debug(f"Backed up to: {backup_path}")
+                    
+                    # Write file
+                    file_path.write_text(content, encoding='utf-8')
+                    files_created.append(str(file_path))
+                    created_items.append(('file', file_path))
+                    logger.debug(f"Created file: {file_path}")
                 
-                # Write file
-                file_path.write_text(content, encoding='utf-8')
-                files_created.append(str(file_path))
-                logger.debug(f"Created file: {file_path}")
+                return {
+                    "success": True,
+                    "files_created": files_created,
+                    "folders_created": folders_created,
+                    "total_items": len(files_created) + len(folders_created),
+                    "conflicts": conflicts,
+                    "backups": backups,
+                    "conflicts_count": len(conflicts)
+                }
             
-            return {
-                "success": True,
-                "files_created": files_created,
-                "folders_created": folders_created,
-                "total_items": len(files_created) + len(folders_created)
-            }
+            except Exception as inner_e:
+                rollback_needed = True
+                raise inner_e
+            
+            finally:
+                # Rollback on error if needed
+                if rollback_needed:
+                    logger.warning(f"Rolling back due to error - restoring {len(backups)} backups and removing {len(created_items)} created items")
+                    
+                    restoration_success = True
+                    restored_files = []
+                    
+                    # First, restore backed up files with verification
+                    for backup_path_str in backups:
+                        try:
+                            backup_path = Path(backup_path_str)
+                            if backup_path.exists():
+                                # Extract original path from backup (remove .backup_timestamp)
+                                original_path = Path(str(backup_path).split('.backup_')[0])
+                                
+                                # Restore with verification
+                                shutil.copy2(backup_path, original_path)
+                                
+                                # Verify restoration
+                                if original_path.exists():
+                                    restored_files.append(str(original_path))
+                                    logger.debug(f"Restored backup: {backup_path} -> {original_path}")
+                                else:
+                                    logger.error(f"Backup restoration failed (file missing): {original_path}")
+                                    restoration_success = False
+                        except Exception as restore_error:
+                            logger.error(f"Backup restoration error for {backup_path_str}: {restore_error}")
+                            restoration_success = False
+                    
+                    # Only remove newly created items if ALL backups were restored successfully
+                    if restoration_success or len(backups) == 0:
+                        for item_type, item_path in reversed(created_items):
+                            try:
+                                if item_type == 'file' and item_path.exists():
+                                    # Don't delete if it was restored from backup
+                                    if str(item_path) not in restored_files:
+                                        item_path.unlink()
+                                        logger.debug(f"Rolled back file: {item_path}")
+                                elif item_type == 'folder' and item_path.exists() and not list(item_path.iterdir()):
+                                    item_path.rmdir()
+                                    logger.debug(f"Rolled back empty folder: {item_path}")
+                            except Exception as rollback_error:
+                                logger.error(f"Rollback error for {item_path}: {rollback_error}")
+                    else:
+                        logger.error("Rollback incomplete - backup restoration failed, skipping deletion to preserve project state")
         
         except Exception as e:
             logger.error(f"Error creating file structure: {e}")
             return {
                 "success": False,
-                "error": str(e)
+                "error": str(e),
+                "files_created": [],
+                "folders_created": [],
+                "conflicts": conflicts,
+                "backups": backups
             }
     
     async def install_dependencies(
         self,
         dependencies: DependencyConfig,
-        base_path: str = "."
+        base_path: str = ".",
+        auto_install: bool = False
     ) -> Dict:
         """
         Install dependencies and create config files
         
+        NOTE: auto_install is disabled for security until sandbox implementation
+        
         Args:
             dependencies: DependencyConfig with packages and install command
             base_path: Base directory path
+            auto_install: Whether to automatically install packages (DISABLED - returns config only)
         
         Returns:
             Dict with installation result
         """
+        # Ensure tools are loaded BEFORE any operation
+        self._ensure_tools_loaded()
+        
         try:
             from pathlib import Path
             
-            self._ensure_tools_loaded()
+            if self._dependency_manager is None:
+                raise RuntimeError("Dependency manager not initialized")
             
             base = Path(base_path)
-            logger.info(f"Installing {dependencies.language} dependencies")
+            logger.info(f"Installing {dependencies.language} dependencies (auto_install={auto_install})")
             
             # Generate dependency file
             dep_result = self._dependency_manager.generate_dependency_file(
@@ -517,19 +658,19 @@ class CodeExecutorAgent(BaseAgent):
             
             logger.info(f"Created {dep_result['file_path']}")
             
-            # Install packages (optional - can be skipped in sandbox)
-            install_result = None
-            if dependencies.install_command:
-                logger.info(f"Running: {dependencies.install_command}")
-                # Note: Actual installation can be done via execute_bash
-                # For now, just log the command
+            # Disable auto_install until sandbox implementation (Phase 3.2 security requirement)
+            if auto_install:
+                logger.warning("auto_install is disabled for security - dependencies configured but not installed")
+                logger.info(f"To install manually, run: {dep_result['install_command']}")
             
             return {
                 "success": True,
                 "config_file": str(config_file_path),
                 "packages_count": len(dependencies.packages),
                 "install_command": dep_result["install_command"],
-                "message": f"Dependencies configured in {dep_result['file_path']}"
+                "installed": False,  # Always False until sandbox implementation
+                "install_output": None,
+                "message": f"Dependencies configured in {dep_result['file_path']}. Manual installation required."
             }
         
         except Exception as e:
@@ -589,6 +730,9 @@ Fixed code:"""
             attempts = 0
             fixed_code = None
             
+            if self._code_generator is None:
+                raise RuntimeError("Code generator not initialized")
+            
             while attempts < max_attempts and not fixed_code:
                 attempts += 1
                 
@@ -605,6 +749,7 @@ Fixed code:"""
             if not fixed_code:
                 return CodeFixResult(
                     success=False,
+                    fixed_artifact=artifact,
                     errors_remaining=errors,
                     fix_description="Failed to generate fix after all attempts",
                     attempts_used=attempts
@@ -634,6 +779,7 @@ Fixed code:"""
             logger.error(f"Error applying code fixes: {e}")
             return CodeFixResult(
                 success=False,
+                fixed_artifact=fix_request.artifact,
                 errors_remaining=fix_request.errors,
                 fix_description=f"Error: {str(e)}",
                 attempts_used=1
