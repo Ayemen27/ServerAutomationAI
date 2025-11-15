@@ -499,3 +499,64 @@ class TestAlertManagement:
         
         assert len(recent) == 10
         assert recent[-1].title == "Alert 14"  # Most recent
+
+
+class TestPersistentHistory:
+    """Test persistent history retrieval from SQLite"""
+    
+    @pytest.mark.asyncio
+    async def test_get_persistent_history_async(self):
+        """Test async persistent history retrieval"""
+        from tempfile import NamedTemporaryFile
+        import os
+        
+        # Create agent with temporary database
+        tmp_file = NamedTemporaryFile(suffix='.db', delete=False)
+        tmp_path = tmp_file.name
+        tmp_file.close()
+        
+        try:
+            agent = OpsCoordinatorAgent(dry_run=True, storage_path=tmp_path)
+            await agent.initialize_async()
+            
+            # Create and execute a workflow
+            workflow_id = await agent.start_and_execute_workflow_async(
+                workflow_type=WorkflowType.DELIVERY_PIPELINE,
+                project_name="test_persistent_history",
+                user_request="Test history"
+            )
+            
+            # Wait for completion
+            task = agent._workflow_tasks[workflow_id]
+            await task
+            
+            # Get history via async method
+            history = await agent.get_persistent_history_async(limit=10)
+            
+            # Verify workflow is in history
+            assert len(history) > 0
+            found = any(wf["workflow_id"] == workflow_id for wf in history)
+            assert found, f"Workflow {workflow_id} not found in persistent history"
+        finally:
+            # Cleanup
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+    
+    def test_get_persistent_history_sync_fallback(self, ops_agent):
+        """Test sync persistent history method falls back gracefully"""
+        # If storage not initialized, should return in-memory history
+        ops_agent._storage_initialized = False
+        
+        # Add workflow to in-memory history
+        ops_agent.workflow_history.append({
+            "workflow_id": "test_123",
+            "workflow_type": "delivery_pipeline",
+            "status": "completed"
+        })
+        
+        # Get history - should return in-memory
+        history = ops_agent.get_persistent_history(limit=10)
+        
+        # Should fallback to in-memory history
+        assert len(history) == 1
+        assert history[0]["workflow_id"] == "test_123"

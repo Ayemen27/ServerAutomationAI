@@ -387,20 +387,13 @@ class HistoryScreen(Screen):
         yield Footer()
     
     def _get_history_display(self) -> str:
-        """الحصول على عرض السجل المنسق مع الحالة المستمرة"""
+        """الحصول على عرض السجل المنسق من SQLite"""
         try:
-            # Get history from coordinator's persistent cache
-            history = self.coordinator.workflow_history
+            # Get history from persistent storage (SQLite)
+            history = self.coordinator.get_persistent_history(limit=100)
             
             if not history:
-                # Check if there's cached history
-                cached_history = self.coordinator.cache.cache_get(
-                    f"ops_workflow_history_{self.coordinator.agent_id}"
-                )
-                if cached_history:
-                    history = cached_history
-                else:
-                    return "\n✨ لا يوجد سجل سير عمل\n"
+                return "\n✨ لا يوجد سجل سير عمل\n"
             
             output = f"\n📜 سير العمل الأخير (آخر {len(history)}):\n\n"
             for wf in history[-10:]:  # Show last 10
@@ -562,7 +555,8 @@ def run_simple_cli():
         console.print("  [dim]لا يوجد سير عمل نشط[/dim]")
     
     console.print("\n[bold]السجل الأخير:[/bold]")
-    history = coordinator.workflow_history[-5:]
+    # Get history from persistent storage (SQLite)
+    history = coordinator.get_persistent_history(limit=5)
     
     if history:
         for wf in history:
