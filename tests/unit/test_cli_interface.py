@@ -5,6 +5,7 @@ Tests for CLI/TUI Interface
 import pytest
 from unittest.mock import Mock, patch, MagicMock
 from textual.pilot import Pilot
+from rich.text import Text
 
 from dev_platform.cli_interface import (
     DeveloperCLI,
@@ -16,6 +17,23 @@ from dev_platform.cli_interface import (
 )
 from dev_platform.agents.schemas import WorkflowType, WorkflowStatus
 from dev_platform.agents.ops_coordinator_agent import OpsCoordinatorAgent
+
+
+def get_widget_text(widget) -> str:
+    """Extract plain text from Textual widget"""
+    try:
+        # Try to render the widget
+        rendered = widget.render()
+        
+        # If it's a Rich Text object, convert to plain string
+        if isinstance(rendered, Text):
+            return str(rendered.plain)
+        
+        # Otherwise, return string representation
+        return str(rendered)
+    except Exception:
+        # Fallback to string representation
+        return str(widget)
 
 
 class TestDeveloperCLI:
@@ -62,7 +80,7 @@ class TestMainMenuScreen:
             
             app_title = app.screen.query_one("#app-title")
             assert app_title is not None
-            assert "AI Multi-Agent" in str(app_title)
+            assert "AI Multi-Agent" in get_widget_text(app_title)
     
     @pytest.mark.asyncio
     async def test_main_menu_bindings(self):
@@ -178,7 +196,7 @@ class TestWorkflowScreen:
             
             title = app.screen.query_one("#workflow-title")
             assert title is not None
-            assert "delivery_pipeline" in str(title).lower()
+            assert "delivery_pipeline" in get_widget_text(title).lower()
     
     @pytest.mark.asyncio
     async def test_start_workflow_button_exists(self):
@@ -239,7 +257,7 @@ class TestStatusScreen:
             
             title = app.screen.query_one("#status-title")
             assert title is not None
-            assert "Status" in str(title)
+            assert "Status" in get_widget_text(title)
     
     @pytest.mark.asyncio
     async def test_status_display_no_workflows(self):
@@ -309,7 +327,7 @@ class TestHistoryScreen:
             
             title = app.screen.query_one("#history-title")
             assert title is not None
-            assert "History" in str(title)
+            assert "History" in get_widget_text(title)
     
     @pytest.mark.asyncio
     async def test_history_display_no_history(self):
