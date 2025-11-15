@@ -185,7 +185,10 @@ async def get_agent_status(
 @app.get("/", response_class=HTMLResponse)
 async def dashboard(request: Request):
     """Main dashboard page"""
-    return templates.TemplateResponse("index.html", {"request": request})
+    return templates.TemplateResponse("index.html", {
+        "request": request,
+        "api_token": API_TOKEN
+    })
 
 
 @app.get("/api/metrics/partial", response_class=HTMLResponse)
