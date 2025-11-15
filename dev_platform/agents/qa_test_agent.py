@@ -7,6 +7,7 @@ from typing import Dict, List, Optional
 import logging
 import uuid
 import re
+import asyncio
 from datetime import datetime
 
 from .base_agent import BaseAgent
@@ -15,7 +16,8 @@ from .schemas import (
     RunTestsRequest, RunTestsResponse,
     AnalyzeQualityRequest, AnalyzeQualityResponse,
     ReportBugRequest, ReportBugResponse,
-    GenerateTestsRequest, GenerateTestsResponse
+    GenerateTestsRequest, GenerateTestsResponse,
+    QAToolType, AggregatedQAReport, RAMUsageMetrics
 )
 
 logger = logging.getLogger(__name__)
@@ -670,3 +672,430 @@ Return ONLY the test code, no explanations."""
         
         self._save_qa_state()
         logger.info(f"Cleared {len(defect_ids) if defect_ids else 'all'} defects")
+    
+    # ========== Async Methods (Phase 3.3) ==========
+    
+    async def run_tests_async(
+        self,
+        test_type: str = "all",
+        test_path: Optional[str] = None,
+        test_pattern: Optional[str] = None,
+        coverage: bool = True,
+        verbose: bool = False
+    ) -> Dict:
+        """
+        Run tests asynchronously
+        
+        Args:
+            test_type: Type of tests (all, unit, integration, specific)
+            test_path: Specific test file or directory
+            test_pattern: Test name pattern (e.g., 'test_*')
+            coverage: Generate coverage report
+            verbose: Verbose output
+        
+        Returns:
+            RunTestsResponse data
+        """
+        try:
+            logger.info(f"Running {test_type} tests asynchronously...")
+            
+            # Build pytest command
+            cmd_parts = ["python", "-m", "pytest"]
+            
+            # Add path or default to tests/
+            if test_path:
+                cmd_parts.append(test_path)
+            elif test_type == "unit":
+                cmd_parts.append("tests/unit/")
+            elif test_type == "integration":
+                cmd_parts.append("tests/integration/")
+            else:
+                cmd_parts.append("tests/")
+            
+            # Add pattern if specified
+            if test_pattern:
+                cmd_parts.extend(["-k", test_pattern])
+            
+            # Add coverage if requested
+            if coverage:
+                cmd_parts.extend(["--cov=dev_platform", "--cov-report=term-missing"])
+            
+            # Add verbosity
+            if verbose:
+                cmd_parts.append("-v")
+            else:
+                cmd_parts.append("-q")
+            
+            cmd_parts.append("--tb=short")
+            
+            # Execute asynchronously
+            process = await asyncio.create_subprocess_exec(
+                *cmd_parts,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE
+            )
+            
+            # Wait for completion with timeout
+            try:
+                stdout, stderr = await asyncio.wait_for(
+                    process.communicate(),
+                    timeout=300.0  # 5 minutes
+                )
+            except asyncio.TimeoutError:
+                process.kill()
+                return {
+                    "success": False,
+                    "error": "Test execution timed out (5 minutes)",
+                    "total_tests": 0,
+                    "passed": 0,
+                    "failed": 0,
+                    "skipped": 0,
+                    "errors": 0,
+                    "duration": 0.0
+                }
+            
+            # Decode output
+            output = stdout.decode("utf-8", errors="ignore") + stderr.decode("utf-8", errors="ignore")
+            
+            # Parse test output
+            test_results = self._parse_pytest_output(output)
+            
+            # Build response
+            response = {
+                "success": True,
+                "total_tests": test_results["total"],
+                "passed": test_results["passed"],
+                "failed": test_results["failed"],
+                "skipped": test_results["skipped"],
+                "errors": test_results["errors"],
+                "duration": test_results["duration"],
+                "coverage": test_results.get("coverage"),
+                "test_results": test_results.get("individual_results", []),
+                "summary": test_results.get("summary", "Tests completed")
+            }
+            
+            # Save to history
+            self.test_history.append({
+                "timestamp": self._get_timestamp(),
+                "test_type": test_type,
+                "results": response
+            })
+            self._save_qa_state()
+            
+            logger.info(f"Async test run completed: {response['summary']}")
+            
+            return response
+        
+        except Exception as e:
+            logger.error(f"Error running tests async: {e}", exc_info=True)
+            return {
+                "success": False,
+                "error": str(e),
+                "total_tests": 0,
+                "passed": 0,
+                "failed": 0,
+                "skipped": 0,
+                "errors": 0,
+                "duration": 0.0
+            }
+    
+    async def analyze_quality_async(
+        self,
+        file_path: str,
+        tools: Optional[List[QAToolType]] = None,
+        options: Optional[Dict] = None
+    ) -> AggregatedQAReport:
+        """
+        Analyze code quality asynchronously using QA tools
+        
+        Args:
+            file_path: Path to file or directory to analyze
+            tools: List of tools to run (default: [flake8, bandit, radon])
+            options: Tool-specific options
+        
+        Returns:
+            AggregatedQAReport with results from all tools
+        """
+        try:
+            logger.info(f"Analyzing code quality asynchronously: {file_path}")
+            
+            # Lazy import to avoid circular dependency
+            from dev_platform.tools.async_qa_manager import AsyncQATaskManager
+            
+            # Create manager and run analysis
+            manager = AsyncQATaskManager()
+            report = await manager.analyze_code_quality_async(
+                file_path=file_path,
+                tools=tools,
+                options=options
+            )
+            
+            # Save to quality history
+            self.quality_history.append({
+                "timestamp": self._get_timestamp(),
+                "file_path": file_path,
+                "total_issues": report.total_issues,
+                "quality_score": report.quality_score,
+                "passes_gate": report.passes_quality_gate
+            })
+            self._save_qa_state()
+            
+            logger.info(f"Quality analysis completed: {report.summary}")
+            
+            return report
+        
+        except Exception as e:
+            logger.error(f"Error analyzing quality async: {e}", exc_info=True)
+            return AggregatedQAReport(
+                success=False,
+                file_path=file_path,
+                timestamp=datetime.now().isoformat(),
+                flake8_executed=False,
+                bandit_executed=False,
+                radon_executed=False,
+                total_issues=0,
+                critical_issues=0,
+                lint_issues=0,
+                security_issues=0,
+                complexity_issues=0,
+                average_complexity=None,
+                max_complexity=None,
+                maintainability_index=None,
+                maintainability_grade=None,
+                passes_quality_gate=False,
+                quality_score=None,
+                summary=f"Analysis failed: {str(e)}"
+            )
+    
+    async def report_bug_async(
+        self,
+        test_results: Optional[List[TestResult]] = None,
+        auto_triage: bool = True,
+        suggest_fixes: bool = True
+    ) -> Dict:
+        """
+        Report bugs asynchronously with AI-powered triage
+        
+        Args:
+            test_results: Test results to analyze for bugs
+            auto_triage: Auto-assign severity levels
+            suggest_fixes: Generate fix suggestions using AI
+        
+        Returns:
+            ReportBugResponse data
+        """
+        try:
+            logger.info("Generating bug report asynchronously...")
+            
+            if not test_results:
+                # Get latest test results from history
+                if self.test_history:
+                    latest_run = self.test_history[-1]
+                    test_results = latest_run.get("results", {}).get("test_results", [])
+            
+            if not test_results:
+                return {
+                    "success": False,
+                    "error": "No test results available",
+                    "defects": [],
+                    "critical_count": 0,
+                    "high_count": 0,
+                    "total_count": 0
+                }
+            
+            # Analyze test results for defects
+            defects = []
+            critical_count = 0
+            high_count = 0
+            
+            for test_result in test_results:
+                if isinstance(test_result, TestResult):
+                    test_result_dict = test_result.model_dump()
+                else:
+                    test_result_dict = test_result
+                
+                if test_result_dict.get("status") in ["failed", "error"]:
+                    defect = await asyncio.to_thread(
+                        self._create_defect_record,
+                        test_result_dict,
+                        auto_triage,
+                        suggest_fixes
+                    )
+                    defects.append(defect)
+                    
+                    # Count by severity
+                    if defect.get("severity") == "critical":
+                        critical_count += 1
+                    elif defect.get("severity") == "high":
+                        high_count += 1
+                    
+                    # Store defect
+                    defect_obj = DefectRecord(**defect)
+                    self.defects[defect["id"]] = defect_obj
+            
+            self._save_qa_state()
+            
+            # Build response
+            response = {
+                "success": True,
+                "defects": defects,
+                "critical_count": critical_count,
+                "high_count": high_count,
+                "total_count": len(defects),
+                "summary": f"Found {len(defects)} defect(s): {critical_count} critical, {high_count} high"
+            }
+            
+            logger.info(f"Bug report completed: {response['summary']}")
+            
+            return response
+        
+        except Exception as e:
+            logger.error(f"Error reporting bugs async: {e}", exc_info=True)
+            return {
+                "success": False,
+                "error": str(e),
+                "defects": [],
+                "critical_count": 0,
+                "high_count": 0,
+                "total_count": 0
+            }
+    
+    async def generate_tests_async(
+        self,
+        file_path: str,
+        test_type: str = "unit",
+        framework: str = "pytest",
+        coverage_target: Optional[float] = None
+    ) -> Dict:
+        """
+        Generate tests asynchronously using AI
+        
+        Args:
+            file_path: File to generate tests for
+            test_type: Type of tests (unit, integration, e2e)
+            framework: Test framework (pytest, unittest, etc)
+            coverage_target: Target coverage percentage
+        
+        Returns:
+            GenerateTestsResponse data
+        """
+        try:
+            logger.info(f"Generating {test_type} tests asynchronously for {file_path}")
+            
+            # Run test generation in thread pool (AI call is CPU-intensive)
+            result = await asyncio.to_thread(
+                self._generate_tests_with_ai,
+                file_path,
+                test_type,
+                framework,
+                coverage_target
+            )
+            
+            logger.info(f"Test generation completed: {result.get('tests_count', 0)} tests generated")
+            
+            return result
+        
+        except Exception as e:
+            logger.error(f"Error generating tests async: {e}", exc_info=True)
+            return {
+                "success": False,
+                "error": str(e),
+                "test_file_path": None,
+                "test_code": None,
+                "tests_count": 0,
+                "estimated_coverage": None
+            }
+    
+    def _generate_tests_with_ai(
+        self,
+        file_path: str,
+        test_type: str,
+        framework: str,
+        coverage_target: Optional[float]
+    ) -> Dict:
+        """Helper method to generate tests using AI (sync)"""
+        try:
+            # Read the file
+            file_result = self.call_tool("read_file", kwargs={"path": file_path})
+            
+            if not file_result.get("success"):
+                return {
+                    "success": False,
+                    "error": f"Could not read file: {file_result.get('error')}",
+                    "test_file_path": None,
+                    "test_code": None,
+                    "tests_count": 0,
+                    "estimated_coverage": None
+                }
+            
+            file_content = file_result.get("content", "")
+            
+            # Use existing AI method
+            test_code = self._generate_test_code_with_ai(
+                file_path, file_content, test_type, framework
+            )
+            
+            if not test_code:
+                return {
+                    "success": False,
+                    "error": "Failed to generate test code",
+                    "test_file_path": None,
+                    "test_code": None,
+                    "tests_count": 0,
+                    "estimated_coverage": None
+                }
+            
+            # Count tests
+            test_count = test_code.count("def test_")
+            
+            # Estimate coverage
+            estimated_coverage = min(coverage_target or 80, test_count * 10)
+            
+            # Determine test file path
+            test_file_path = file_path.replace(".py", "_test.py")
+            if not test_file_path.endswith("_test.py"):
+                test_file_path = file_path.replace(".py", "") + "_test.py"
+            
+            return {
+                "success": True,
+                "test_file_path": test_file_path,
+                "test_code": test_code,
+                "tests_count": test_count,
+                "estimated_coverage": estimated_coverage
+            }
+        
+        except Exception as e:
+            logger.error(f"Error in AI test generation: {e}")
+            return {
+                "success": False,
+                "error": str(e),
+                "test_file_path": None,
+                "test_code": None,
+                "tests_count": 0,
+                "estimated_coverage": None
+            }
+    
+    async def get_ram_metrics_async(self) -> RAMUsageMetrics:
+        """
+        Get RAM usage metrics asynchronously
+        
+        Returns:
+            RAMUsageMetrics with current and peak usage
+        """
+        try:
+            from dev_platform.tools.async_qa_manager import AsyncQATaskManager
+            
+            manager = AsyncQATaskManager()
+            metrics = manager.get_ram_metrics()
+            
+            return metrics
+        
+        except Exception as e:
+            logger.error(f"Error getting RAM metrics: {e}")
+            return RAMUsageMetrics(
+                current_mb=0.0,
+                peak_mb=0.0,
+                limit_mb=3584.0,
+                within_limit=True,
+                timestamp=datetime.now().isoformat()
+            )

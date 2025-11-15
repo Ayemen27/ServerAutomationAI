@@ -354,6 +354,118 @@ class GenerateTestsResponse(BaseModel):
     estimated_coverage: Optional[float] = Field(None, description="Estimated coverage increase")
 
 
+# ========== QA Tools Integration Schemas ==========
+
+
+class QAToolType(str, Enum):
+    """QA tool types"""
+    FLAKE8 = "flake8"
+    BANDIT = "bandit"
+    RADON = "radon"
+    PYTEST = "pytest"
+    CUSTOM = "custom"
+
+
+class QAToolExecutionRequest(BaseModel):
+    """Schema for QA tool execution request"""
+    tool: QAToolType = Field(..., description="Tool to execute")
+    file_path: str = Field(..., description="Path to analyze")
+    options: Dict = Field(default_factory=dict, description="Tool-specific options")
+    timeout: Optional[int] = Field(None, description="Execution timeout in seconds")
+
+
+class QAToolExecutionResult(BaseModel):
+    """Schema for QA tool execution result"""
+    tool: QAToolType = Field(..., description="Tool that was executed")
+    success: bool = Field(..., description="Whether execution succeeded")
+    file_path: str = Field(..., description="Path that was analyzed")
+    issues_count: int = Field(0, description="Number of issues found")
+    execution_time: Optional[float] = Field(None, description="Execution time in seconds")
+    summary: str = Field("", description="Summary message")
+    error: Optional[str] = Field(None, description="Error message if failed")
+    raw_output: Optional[Dict] = Field(None, description="Raw tool output")
+
+
+class QAIssueCategory(str, Enum):
+    """QA issue categories"""
+    LINT = "lint"
+    SECURITY = "security"
+    COMPLEXITY = "complexity"
+    MAINTAINABILITY = "maintainability"
+    STYLE = "style"
+    BUG = "bug"
+
+
+class QAIssueDetail(BaseModel):
+    """Schema for detailed QA issue"""
+    file: str = Field(..., description="File path")
+    line: int = Field(..., description="Line number")
+    column: Optional[int] = Field(None, description="Column number")
+    code: str = Field(..., description="Issue code")
+    message: str = Field(..., description="Issue message")
+    severity: SeverityLevel = Field(..., description="Issue severity")
+    category: QAIssueCategory = Field(..., description="Issue category")
+    tool: QAToolType = Field(..., description="Tool that found the issue")
+    confidence: Optional[str] = Field(None, description="Confidence level (for security)")
+    complexity: Optional[float] = Field(None, description="Complexity value (for radon)")
+    more_info: Optional[str] = Field(None, description="Additional information URL")
+
+
+class AggregatedQAReport(BaseModel):
+    """Schema for aggregated QA report from all tools"""
+    success: bool = Field(..., description="Whether analysis completed")
+    file_path: str = Field(..., description="Analyzed path")
+    timestamp: str = Field(..., description="Analysis timestamp")
+    
+    # Tool results
+    flake8_executed: bool = Field(False, description="Whether flake8 ran")
+    bandit_executed: bool = Field(False, description="Whether bandit ran")
+    radon_executed: bool = Field(False, description="Whether radon ran")
+    
+    # Issue counts
+    total_issues: int = Field(0, description="Total issues from all tools")
+    critical_issues: int = Field(0, description="Critical severity issues")
+    lint_issues: int = Field(0, description="Linting issues")
+    security_issues: int = Field(0, description="Security issues")
+    complexity_issues: int = Field(0, description="Complexity issues")
+    
+    # Detailed issues
+    all_issues: List[QAIssueDetail] = Field(default_factory=list, description="All issues found")
+    
+    # Metrics
+    average_complexity: Optional[float] = Field(None, description="Average code complexity")
+    max_complexity: Optional[float] = Field(None, description="Maximum complexity found")
+    maintainability_index: Optional[float] = Field(None, description="Maintainability index (0-100)")
+    maintainability_grade: Optional[str] = Field(None, description="Maintainability grade (A-F)")
+    
+    # Quality gates
+    passes_quality_gate: bool = Field(False, description="Whether code passes quality gate")
+    quality_score: Optional[float] = Field(None, description="Overall quality score (0-100)")
+    
+    # Recommendations
+    recommendations: List[str] = Field(default_factory=list, description="Improvement recommendations")
+    summary: str = Field("", description="Overall summary")
+
+
+class AsyncQAAnalysisRequest(BaseModel):
+    """Schema for async QA analysis request"""
+    file_path: str = Field(..., description="Path to analyze")
+    tools: List[QAToolType] = Field(default_factory=lambda: [QAToolType.FLAKE8, QAToolType.BANDIT, QAToolType.RADON], 
+                                     description="Tools to run")
+    options: Dict = Field(default_factory=dict, description="Tool options")
+    sequential: bool = Field(True, description="Run tools sequentially (for RAM management)")
+    max_memory_mb: Optional[int] = Field(None, description="Max memory per tool (MB)")
+
+
+class RAMUsageMetrics(BaseModel):
+    """Schema for RAM usage metrics"""
+    current_mb: float = Field(..., description="Current RAM usage in MB")
+    peak_mb: float = Field(..., description="Peak RAM usage in MB")
+    limit_mb: Optional[float] = Field(None, description="Configured limit in MB")
+    within_limit: bool = Field(True, description="Whether within configured limit")
+    timestamp: str = Field(..., description="Measurement timestamp")
+
+
 # ========== Ops Coordinator Agent Schemas ==========
 
 
