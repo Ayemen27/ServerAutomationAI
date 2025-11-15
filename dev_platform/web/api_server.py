@@ -11,10 +11,15 @@ from fastapi.templating import Jinja2Templates
 from typing import Optional, Dict, Any
 import os
 import uvicorn
+import secrets
+import logging
 
 from dev_platform.agents import get_ops_coordinator_agent
 from dev_platform.core.workflow_storage import WorkflowStorage
 from dev_platform.web.metrics_provider import get_metrics_provider
+from dev_platform.core.secrets_manager import get_secrets_manager
+
+logger = logging.getLogger(__name__)
 
 
 def create_app():
@@ -50,11 +55,37 @@ async def get_metrics():
     return get_metrics_provider()
 
 
-API_TOKEN = os.getenv("DASHBOARD_API_TOKEN")
-if not API_TOKEN:
-    import warnings
-    warnings.warn("DASHBOARD_API_TOKEN not set. Using default dev token. DO NOT use in production!")
-    API_TOKEN = "dev-token-change-in-production"
+def _init_dashboard_token() -> str:
+    """
+    Initialize dashboard API token securely using SecretsManager.
+    
+    Priority:
+    1. Check environment variable DASHBOARD_API_TOKEN
+    2. Check SecretsManager encrypted storage
+    3. Generate new secure token and save to encrypted storage
+    
+    Returns:
+        str: The dashboard API token
+    """
+    secrets_mgr = get_secrets_manager()
+    
+    token = secrets_mgr.get("DASHBOARD_API_TOKEN")
+    
+    if not token:
+        token = secrets.token_urlsafe(32)
+        secrets_mgr.set("DASHBOARD_API_TOKEN", token, encrypt=True)
+        logger.warning(
+            "DASHBOARD_API_TOKEN auto-generated and saved to encrypted storage. "
+            f"Retrieve it with: python -c \"from dev_platform.core.secrets_manager import get_secrets_manager; "
+            f"print(get_secrets_manager().get('DASHBOARD_API_TOKEN'))\""
+        )
+    else:
+        logger.info("DASHBOARD_API_TOKEN loaded from secrets manager")
+    
+    return token
+
+
+API_TOKEN = _init_dashboard_token()
 
 
 async def verify_token(x_api_token: Optional[str] = Header(None)):

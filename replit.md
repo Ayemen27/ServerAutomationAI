@@ -48,6 +48,24 @@ The platform combines a **Development Platform Layer** (Planner, Code Executor, 
 
 ## Recent Changes
 
+**Phase 2D - Operational Hardening (November 15, 2025) 🚧 IN PROGRESS**
+- ✅ **Security Fix (CRITICAL):** Replaced insecure default dashboard token with encrypted secrets management
+- ✅ Integrated SecretsManager with Fernet encryption for dashboard API token
+- ✅ Auto-generation of secure tokens (256-bit) using Python's `secrets` module
+- ✅ Created comprehensive Secrets CLI tool (`dev_platform/tools/secrets_cli.py`) with commands:
+  - `dashboard-token`: Get/generate dashboard token
+  - `set`: Add new secrets (manual or auto-generated)
+  - `get`: Retrieve secret values
+  - `list`: List all secrets (with masking)
+  - `rotate`: Key rotation with confirmation
+  - `delete`: Remove secrets securely
+- ✅ Created detailed security documentation (`docs/SECURITY_SETUP.md`)
+- ✅ Token rotation tested and working
+- 🚧 **Active Issue:** Dashboard UI authentication (401 errors on HTMX endpoints)
+- ⏳ Pending: Notification system enhancement
+- ⏳ Pending: Event Bus implementation
+- ⏳ Pending: Operational runbooks
+
 **Phase 2C - Web Dashboard MVP (November 15, 2025) ✅ COMPLETED**
 - ✅ Implemented FastAPI-based web dashboard on port 5000
 - ✅ Added MetricsProvider service for system telemetry with caching
