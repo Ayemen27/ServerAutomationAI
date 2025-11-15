@@ -349,13 +349,22 @@ class OpsCoordinatorAgent(BaseAgent):
                     "error": "workflow_id is required"
                 }
             
-            if workflow_id not in self.active_workflows:
+            # Check active workflows first
+            workflow = None
+            if workflow_id in self.active_workflows:
+                workflow = self.active_workflows[workflow_id]
+            else:
+                # Check workflow history for completed/failed workflows
+                for hist_workflow in self.workflow_history:
+                    if hist_workflow.get("workflow_id") == workflow_id:
+                        workflow = hist_workflow
+                        break
+            
+            if workflow is None:
                 return {
                     "success": False,
                     "error": f"Workflow {workflow_id} not found"
                 }
-            
-            workflow = self.active_workflows[workflow_id]
             
             # Calculate progress
             total_steps = len(workflow.get("steps", []))
