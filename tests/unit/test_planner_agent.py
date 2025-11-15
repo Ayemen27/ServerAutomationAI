@@ -436,3 +436,183 @@ class TestProjectStructure:
         
         assert 'package.json' in structure.files
         assert any('src' in f for f in structure.folders)
+    
+    def test_generate_script_structure(self, planner):
+        """Test generating structure for script project"""
+        structure = planner.generate_project_structure('script', ['python'])
+        
+        assert 'README.md' in structure.files
+        assert 'script.py' in structure.files
+        assert 'utils' in structure.folders
+    
+    def test_generate_data_structure(self, planner):
+        """Test generating structure for data analysis project"""
+        structure = planner.generate_project_structure('data', ['python', 'jupyter'])
+        
+        assert 'README.md' in structure.files
+        assert 'notebook.ipynb' in structure.files
+        assert 'data' in structure.folders
+        assert 'notebooks' in structure.folders
+    
+    def test_generate_mobile_structure(self, planner):
+        """Test generating structure for mobile project"""
+        structure = planner.generate_project_structure('mobile', ['react-native'])
+        
+        assert 'README.md' in structure.files
+        assert 'App.js' in structure.files
+        assert 'components' in structure.folders
+        assert 'screens' in structure.folders
+    
+    def test_generate_desktop_structure(self, planner):
+        """Test generating structure for desktop project"""
+        structure = planner.generate_project_structure('desktop', ['python'])
+        
+        assert 'README.md' in structure.files
+        assert 'main.py' in structure.files
+        assert 'ui' in structure.folders
+    
+    def test_generate_other_structure(self, planner):
+        """Test generating structure for unrecognized project type"""
+        structure = planner.generate_project_structure('unknown', ['python'])
+        
+        assert 'README.md' in structure.files
+        assert 'main.py' in structure.files
+        assert 'src' in structure.folders
+
+
+class TestEndToEndProjectPlan:
+    """Test end-to-end execution returning enriched ProjectPlan"""
+    
+    def test_execute_returns_project_plan_with_estimates(self, planner, sample_plan):
+        """Test that execute() returns ProjectPlan with resource estimates"""
+        plan_json = json.dumps(sample_plan)
+        
+        with patch.object(planner.model, 'chat', return_value={"content": plan_json, "tokens_used": 100}):
+            result = planner.execute(request={"user_request": "Build a REST API"})
+            
+            assert result['success'] is True
+            assert 'plan' in result
+            
+            # Verify enriched plan structure
+            plan = result['plan']
+            assert 'resource_estimate' in plan
+            assert 'total_estimated_hours' in plan['resource_estimate']
+            assert 'complexity_breakdown' in plan['resource_estimate']
+            
+            # Verify tasks are enriched
+            assert len(plan['tasks']) > 0
+            first_task = plan['tasks'][0]
+            assert 'estimated_hours' in first_task
+            assert 'complexity' in first_task
+            assert 'agent_type' in first_task
+    
+    def test_execute_project_plan_for_web_project(self, planner):
+        """Test ProjectPlan generation for web project"""
+        web_plan = {
+            "understanding": "Create a modern web application",
+            "project_type": "web",
+            "technologies": ["html", "css", "javascript", "react"],
+            "tasks": [
+                {"id": 1, "title": "Setup project", "description": "Initialize React app", "dependencies": []},
+                {"id": 2, "title": "Build components", "description": "Create reusable components", "dependencies": [1]},
+            ],
+            "structure": {"files": [], "folders": []},
+            "next_steps": ["Start development"]
+        }
+        
+        with patch.object(planner.model, 'chat', return_value={"content": json.dumps(web_plan), "tokens_used": 100}):
+            result = planner.execute(request={"user_request": "Build a web app"})
+            
+            assert result['success'] is True
+            plan = result['plan']
+            
+            # Verify project structure
+            assert 'structure' in plan
+            assert 'index.html' in plan['structure']['files']
+            assert 'package.json' in plan['structure']['files']
+            assert any('src' in folder for folder in plan['structure']['folders'])
+    
+    def test_execute_project_plan_for_api_project(self, planner):
+        """Test ProjectPlan generation for API project"""
+        api_plan = {
+            "understanding": "Create a RESTful API with authentication",
+            "project_type": "api",
+            "technologies": ["python", "fastapi", "postgresql"],
+            "tasks": [
+                {"id": 1, "title": "Setup FastAPI", "description": "Install and configure FastAPI", "dependencies": []},
+                {"id": 2, "title": "Implement authentication", "description": "Add JWT authentication", "dependencies": [1]},
+                {"id": 3, "title": "Create endpoints", "description": "Build CRUD endpoints", "dependencies": [2]},
+            ],
+            "structure": {"files": [], "folders": []},
+            "next_steps": ["Test endpoints"]
+        }
+        
+        with patch.object(planner.model, 'chat', return_value={"content": json.dumps(api_plan), "tokens_used": 100}):
+            result = planner.execute(request={"user_request": "Build API"})
+            
+            assert result['success'] is True
+            plan = result['plan']
+            
+            # Verify resource estimates
+            assert plan['resource_estimate']['total_tasks'] == 3
+            assert plan['resource_estimate']['total_estimated_hours'] > 0
+            
+            # Verify structure
+            assert 'main.py' in plan['structure']['files']
+            assert 'requirements.txt' in plan['structure']['files']
+            assert 'api' in plan['structure']['folders']
+    
+    def test_execute_project_plan_for_data_project(self, planner):
+        """Test ProjectPlan generation for data analysis project"""
+        data_plan = {
+            "understanding": "Analyze customer data and create visualizations",
+            "project_type": "data",
+            "technologies": ["python", "pandas", "jupyter"],
+            "tasks": [
+                {"id": 1, "title": "Load data", "description": "Import and clean dataset", "dependencies": []},
+                {"id": 2, "title": "Analyze trends", "description": "Perform statistical analysis", "dependencies": [1]},
+            ],
+            "structure": {"files": [], "folders": []},
+            "next_steps": ["Present findings"]
+        }
+        
+        with patch.object(planner.model, 'chat', return_value={"content": json.dumps(data_plan), "tokens_used": 100}):
+            result = planner.execute(request={"user_request": "Analyze data"})
+            
+            assert result['success'] is True
+            plan = result['plan']
+            
+            # Verify data project structure
+            assert 'notebook.ipynb' in plan['structure']['files']
+            assert 'data' in plan['structure']['folders']
+            assert 'notebooks' in plan['structure']['folders']
+    
+    def test_task_complexity_inference(self, planner):
+        """Test that task complexity is correctly inferred"""
+        complex_plan = {
+            "understanding": "Build complex system",
+            "project_type": "api",
+            "technologies": ["python"],
+            "tasks": [
+                {"id": 1, "title": "Setup", "description": "Install packages", "dependencies": []},
+                {"id": 2, "title": "Implement feature", "description": "Create new functionality", "dependencies": [1]},
+                {"id": 3, "title": "Refactor architecture", "description": "Optimize system design", "dependencies": [2]},
+            ],
+            "structure": {"files": [], "folders": []},
+            "next_steps": []
+        }
+        
+        with patch.object(planner.model, 'chat', return_value={"content": json.dumps(complex_plan), "tokens_used": 100}):
+            result = planner.execute(request={"user_request": "Build system"})
+            
+            assert result['success'] is True
+            tasks = result['plan']['tasks']
+            
+            # Task 1 should be simple (setup/install)
+            assert tasks[0]['complexity'] == 'simple'
+            
+            # Task 2 should be moderate (implement/create)
+            assert tasks[1]['complexity'] == 'moderate'
+            
+            # Task 3 should be complex (refactor)
+            assert tasks[2]['complexity'] == 'complex'

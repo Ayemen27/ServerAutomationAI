@@ -149,16 +149,19 @@ Respond with ONLY the JSON object. No markdown code blocks, no explanations."""
                     "raw_response": model_response["content"]
                 }
             
+            # Enrich plan with resource estimates and project structure
+            project_plan = self._build_project_plan(validated_plan)
+            
             # Update task
             self.update_task(
                 task_id,
                 "completed",
-                result=json.dumps(validated_plan, indent=2)
+                result=json.dumps(project_plan, indent=2)
             )
             
             return {
                 "success": True,
-                "plan": validated_plan,
+                "plan": project_plan,
                 "task_id": task_id,
                 "model": model_response.get("model"),
                 "tokens_used": model_response.get("tokens_used", 0)
@@ -248,6 +251,108 @@ Respond with ONLY the JSON object. No markdown code blocks, no explanations."""
         fallback_plan = self._fallback_text_extraction(content, user_request)
         
         return fallback_plan, errors
+    
+    def _build_project_plan(self, validated_plan: Dict) -> Dict:
+        """
+        Build enriched ProjectPlan from validated Plan
+        
+        Args:
+            validated_plan: Dictionary from Plan validation
+        
+        Returns:
+            Dictionary representing ProjectPlan with resource estimates
+        """
+        from dev_platform.agents.schemas import Task, TaskComplexity
+        
+        try:
+            # Convert task dicts to Task objects for estimation
+            tasks = []
+            for task_dict in validated_plan.get('tasks', []):
+                # Enrich task with estimation metadata
+                task = Task(
+                    id=task_dict['id'],
+                    title=task_dict['title'],
+                    description=task_dict['description'],
+                    dependencies=task_dict.get('dependencies', []),
+                    estimated_hours=self._estimate_task_hours(task_dict),
+                    complexity=self._infer_task_complexity(task_dict),
+                    agent_type=self._assign_agent_type(task_dict)
+                )
+                tasks.append(task)
+            
+            # Generate resource estimate
+            resource_estimate = self.estimate_resources(tasks)
+            
+            # Generate project structure
+            project_type = validated_plan.get('project_type', 'other')
+            technologies = validated_plan.get('technologies', [])
+            project_structure = self.generate_project_structure(project_type, technologies)
+            
+            # Build ProjectPlan dictionary
+            project_plan = {
+                **validated_plan,  # Include all original fields
+                'tasks': [task.model_dump() for task in tasks],  # Enriched tasks
+                'resource_estimate': resource_estimate.model_dump(),
+                'structure': project_structure.model_dump()
+            }
+            
+            logger.info(f"✓ ProjectPlan enriched: {resource_estimate.total_tasks} tasks, "
+                       f"{resource_estimate.total_estimated_hours:.1f}h estimated, "
+                       f"{len(project_structure.files)} files, {len(project_structure.folders)} folders")
+            
+            return project_plan
+        
+        except Exception as e:
+            logger.warning(f"Failed to enrich ProjectPlan: {e}, returning basic plan")
+            return validated_plan
+    
+    def _estimate_task_hours(self, task_dict: Dict) -> float:
+        """Estimate hours for a single task based on description complexity"""
+        description = task_dict.get('description', '')
+        title = task_dict.get('title', '')
+        
+        # Simple heuristic: longer descriptions = more complex tasks
+        text_length = len(description) + len(title)
+        
+        if text_length < 50:
+            return 1.0
+        elif text_length < 150:
+            return 2.0
+        elif text_length < 300:
+            return 4.0
+        else:
+            return 8.0
+    
+    def _infer_task_complexity(self, task_dict: Dict) -> 'TaskComplexity':
+        """Infer task complexity from title and description"""
+        from dev_platform.agents.schemas import TaskComplexity
+        
+        text = (task_dict.get('title', '') + ' ' + task_dict.get('description', '')).lower()
+        
+        # Keywords indicating complexity
+        complex_keywords = ['integrate', 'refactor', 'architecture', 'security', 'optimize', 'performance']
+        moderate_keywords = ['implement', 'create', 'build', 'develop', 'test']
+        simple_keywords = ['setup', 'install', 'configure', 'add', 'update']
+        
+        if any(kw in text for kw in complex_keywords):
+            return TaskComplexity.COMPLEX
+        elif any(kw in text for kw in moderate_keywords):
+            return TaskComplexity.MODERATE
+        elif any(kw in text for kw in simple_keywords):
+            return TaskComplexity.SIMPLE
+        else:
+            return TaskComplexity.MODERATE
+    
+    def _assign_agent_type(self, task_dict: Dict) -> str:
+        """Assign agent type based on task nature"""
+        text = (task_dict.get('title', '') + ' ' + task_dict.get('description', '')).lower()
+        
+        if any(kw in text for kw in ['test', 'qa', 'verify', 'validate']):
+            return 'qa'
+        elif any(kw in text for kw in ['plan', 'design', 'architect']):
+            return 'planner'
+        else:
+            return 'executor'
     
     def _attempt_recovery(
         self,
@@ -494,11 +599,34 @@ Respond with ONLY the corrected JSON object:"""
         if project_type == 'web':
             files.extend(['index.html', 'styles.css', 'script.js'])
             folders.extend(['assets', 'css', 'js'])
+        
         elif project_type == 'api':
             files.extend(['main.py', 'requirements.txt', '.env.example'])
             folders.extend(['api', 'models', 'tests'])
+        
         elif project_type == 'cli':
             files.extend(['main.py', 'requirements.txt'])
+            folders.extend(['src', 'tests'])
+        
+        elif project_type == 'script':
+            files.extend(['script.py', 'requirements.txt', 'config.yaml'])
+            folders.extend(['utils', 'logs'])
+        
+        elif project_type == 'data':
+            files.extend(['analysis.py', 'requirements.txt', 'notebook.ipynb', '.env.example'])
+            folders.extend(['data', 'notebooks', 'models', 'visualizations'])
+        
+        elif project_type == 'mobile':
+            files.extend(['App.js', 'package.json', 'app.json', '.env.example'])
+            folders.extend(['src', 'assets', 'components', 'screens', 'navigation'])
+        
+        elif project_type == 'desktop':
+            files.extend(['main.py', 'requirements.txt', 'config.ini'])
+            folders.extend(['src', 'resources', 'ui', 'assets'])
+        
+        else:
+            # Default structure for 'other' or unrecognized types
+            files.extend(['main.py' if 'python' in str(technologies).lower() else 'main.js'])
             folders.extend(['src', 'tests'])
         
         # Technology-specific additions
