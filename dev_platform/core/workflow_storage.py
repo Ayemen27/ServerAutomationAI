@@ -418,6 +418,281 @@ class WorkflowStorage:
             )
             await db.commit()
     
+    # ========== Helper Methods for State Transitions ==========
+    
+    async def start_workflow_transition(self, workflow_id: str) -> bool:
+        """
+        Mark workflow as started (pending → running transition)
+        
+        Args:
+            workflow_id: Workflow ID
+        
+        Returns:
+            True if successful, False if workflow not found or error
+        """
+        try:
+            async with self._get_connection() as db:
+                cursor = await db.execute("""
+                    UPDATE workflows
+                    SET status = 'running',
+                        started_at = ?
+                    WHERE workflow_id = ?
+                """, (datetime.now().isoformat(), workflow_id))
+                await db.commit()
+                
+                # Check if any row was updated
+                if cursor.rowcount == 0:
+                    logger.warning(f"Workflow {workflow_id} not found for start transition")
+                    return False
+                return True
+        except Exception as e:
+            logger.error(f"Failed to start workflow {workflow_id}: {e}")
+            return False
+    
+    async def complete_workflow_transition(
+        self, workflow_id: str, result: Optional[Dict] = None, progress: float = 100.0
+    ) -> bool:
+        """
+        Mark workflow as completed
+        
+        Args:
+            workflow_id: Workflow ID
+            result: Result data (optional)
+            progress: Final progress percent (default 100.0)
+        
+        Returns:
+            True if successful, False if workflow not found or error
+        """
+        try:
+            async with self._get_connection() as db:
+                cursor = await db.execute("""
+                    UPDATE workflows
+                    SET status = 'completed',
+                        completed_at = ?,
+                        progress_percent = ?,
+                        result = ?
+                    WHERE workflow_id = ?
+                """, (
+                    datetime.now().isoformat(),
+                    progress,
+                    self._safe_json_dumps(result),
+                    workflow_id
+                ))
+                await db.commit()
+                
+                # Check if any row was updated
+                if cursor.rowcount == 0:
+                    logger.warning(f"Workflow {workflow_id} not found for complete transition")
+                    return False
+                return True
+        except Exception as e:
+            logger.error(f"Failed to complete workflow {workflow_id}: {e}")
+            return False
+    
+    async def fail_workflow_transition(
+        self, workflow_id: str, error: str, progress: Optional[float] = None
+    ) -> bool:
+        """
+        Mark workflow as failed
+        
+        Args:
+            workflow_id: Workflow ID
+            error: Error message
+            progress: Current progress (optional)
+        
+        Returns:
+            True if successful, False if workflow not found or error
+        """
+        try:
+            async with self._get_connection() as db:
+                if progress is not None:
+                    cursor = await db.execute("""
+                        UPDATE workflows
+                        SET status = 'failed',
+                            failed_at = ?,
+                            error = ?,
+                            progress_percent = ?
+                        WHERE workflow_id = ?
+                    """, (datetime.now().isoformat(), error, progress, workflow_id))
+                else:
+                    cursor = await db.execute("""
+                        UPDATE workflows
+                        SET status = 'failed',
+                            failed_at = ?,
+                            error = ?
+                        WHERE workflow_id = ?
+                    """, (datetime.now().isoformat(), error, workflow_id))
+                await db.commit()
+                
+                # Check if any row was updated
+                if cursor.rowcount == 0:
+                    logger.warning(f"Workflow {workflow_id} not found for fail transition")
+                    return False
+                return True
+        except Exception as e:
+            logger.error(f"Failed to fail workflow {workflow_id}: {e}")
+            return False
+    
+    async def cancel_workflow_transition(
+        self, workflow_id: str, reason: str = "Cancelled by user", progress: Optional[float] = None
+    ) -> bool:
+        """
+        Mark workflow as cancelled
+        
+        Args:
+            workflow_id: Workflow ID
+            reason: Cancellation reason
+            progress: Current progress (optional)
+        
+        Returns:
+            True if successful, False if workflow not found or error
+        """
+        try:
+            async with self._get_connection() as db:
+                if progress is not None:
+                    cursor = await db.execute("""
+                        UPDATE workflows
+                        SET status = 'cancelled',
+                            failed_at = ?,
+                            error = ?,
+                            progress_percent = ?
+                        WHERE workflow_id = ?
+                    """, (datetime.now().isoformat(), reason, progress, workflow_id))
+                else:
+                    cursor = await db.execute("""
+                        UPDATE workflows
+                        SET status = 'cancelled',
+                            failed_at = ?,
+                            error = ?
+                        WHERE workflow_id = ?
+                    """, (datetime.now().isoformat(), reason, workflow_id))
+                await db.commit()
+                
+                # Check if any row was updated
+                if cursor.rowcount == 0:
+                    logger.warning(f"Workflow {workflow_id} not found for cancel transition")
+                    return False
+                return True
+        except Exception as e:
+            logger.error(f"Failed to cancel workflow {workflow_id}: {e}")
+            return False
+    
+    async def update_workflow_progress(
+        self, workflow_id: str, progress_percent: float,
+        current_step: Optional[int] = None, total_steps: Optional[int] = None
+    ) -> bool:
+        """
+        Update workflow progress
+        
+        Args:
+            workflow_id: Workflow ID
+            progress_percent: Progress percentage (0-100)
+            current_step: Current step number (optional)
+            total_steps: Total steps (optional)
+        
+        Returns:
+            True if successful, False if workflow not found or error
+        """
+        try:
+            async with self._get_connection() as db:
+                if current_step is not None and total_steps is not None:
+                    cursor = await db.execute("""
+                        UPDATE workflows
+                        SET progress_percent = ?,
+                            current_step = ?,
+                            total_steps = ?
+                        WHERE workflow_id = ?
+                    """, (progress_percent, current_step, total_steps, workflow_id))
+                else:
+                    cursor = await db.execute("""
+                        UPDATE workflows
+                        SET progress_percent = ?
+                        WHERE workflow_id = ?
+                    """, (progress_percent, workflow_id))
+                await db.commit()
+                
+                # Check if any row was updated
+                if cursor.rowcount == 0:
+                    logger.warning(f"Workflow {workflow_id} not found for progress update")
+                    return False
+                return True
+        except Exception as e:
+            logger.error(f"Failed to update workflow progress {workflow_id}: {e}")
+            return False
+    
+    # ========== Cache Synchronization Helpers ==========
+    
+    async def load_active_workflows_from_storage(self) -> Dict[str, Dict]:
+        """
+        Load all active workflows from storage (for restart/recovery)
+        
+        Returns:
+            Dict mapping workflow_id to workflow dict
+        """
+        workflows = await self.get_active_workflows()
+        return {wf["workflow_id"]: wf for wf in workflows}
+    
+    async def load_workflow_history_from_storage(self, limit: int = 100) -> List[Dict]:
+        """
+        Load workflow history from storage (for restart/recovery)
+        
+        Args:
+            limit: Maximum number of workflows to load
+        
+        Returns:
+            List of completed workflow dicts
+        """
+        return await self.get_workflow_history(limit)
+    
+    # ========== Batch Operations ==========
+    
+    async def get_workflows_by_status(self, status: str) -> List[Dict]:
+        """
+        Get all workflows with a specific status
+        
+        Args:
+            status: Workflow status (pending, running, completed, failed, cancelled)
+        
+        Returns:
+            List of workflow dicts
+        """
+        async with self._get_connection() as db:
+            db.row_factory = aiosqlite.Row
+            cursor = await db.execute("""
+                SELECT * FROM workflows 
+                WHERE status = ?
+                ORDER BY created_at DESC
+            """, (status,))
+            rows = await cursor.fetchall()
+            
+            return [self._row_to_workflow(row) for row in rows]
+    
+    async def bulk_save_workflows(self, workflows: List[Dict]) -> Dict[str, int]:
+        """
+        Save multiple workflows in a single transaction
+        
+        Args:
+            workflows: List of workflow dictionaries
+        
+        Returns:
+            Dict with statistics (saved, errors)
+        """
+        stats = {"saved": 0, "errors": 0, "error_messages": []}
+        
+        async with self._get_connection() as db:
+            for workflow in workflows:
+                try:
+                    await self._save_workflow_internal(db, workflow)
+                    stats["saved"] += 1
+                except Exception as e:
+                    stats["errors"] += 1
+                    stats["error_messages"].append(f"{workflow.get('workflow_id')}: {e}")
+                    logger.error(f"Error saving workflow {workflow.get('workflow_id')}: {e}")
+            
+            await db.commit()
+        
+        return stats
+    
     # ========== Step CRUD ==========
     
     async def save_step(self, workflow_id: str, step: Dict) -> None:
