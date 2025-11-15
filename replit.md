@@ -76,6 +76,7 @@ The platform combines a **Development Platform Layer** (Planner, Code Executor, 
     1. OpsCoordinator synchronous (لا real-time progress streaming)
     2. Workflow history في الذاكرة فقط (لا persistent state)
 - **الخطوة التالية:** Phase 2B - إعادة هندسة OpsCoordinator وتنفيذ SQLite persistent storage
+- **📋 التوثيق:** راجع `PHASE_2A_ISSUES_AND_RECOMMENDATIONS.md` للتفاصيل الكاملة والتوصيات للوكيل القادم
 
 **Phase 2E - التعريب الكامل (15 نوفمبر 2025) ✅ مكتمل**
 - ✅ **تعريب واجهة لوحة التحكم الويب:** جميع العناصر والقوائم والرسائل بالعربية
