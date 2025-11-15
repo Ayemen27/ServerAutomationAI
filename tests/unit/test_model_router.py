@@ -194,7 +194,7 @@ class TestChatMethod:
             def side_effect(*args, **kwargs):
                 call_count[0] += 1
                 if call_count[0] == 1:
-                    raise APIError(message="API Error", model="groq", llm_provider="groq")
+                    raise APIError(message="API Error", model="groq", llm_provider="groq", status_code=500)
                 return mock_litellm_completion(content="Success from fallback")
             
             mock_completion.side_effect = side_effect
@@ -281,8 +281,10 @@ class TestRecoveryMechanism:
     """Test recovery mechanism for low-health models"""
     
     def test_low_health_models_recovery_logic_deterministic(self, router):
-        """Test that _revalidate_providers boosts health from <30 to 30"""
-        # Setup: Set very low health (< 30 triggers boost in line 220)
+        """Test that _revalidate_providers boosts health from <30 to 30 - DETERMINISTIC"""
+        from unittest.mock import patch
+        
+        # Setup: Set very low health (< 30 triggers boost in line 220 of model_router.py)
         initial_health = 15
         router.health_scores["groq"] = initial_health
         router._save_health_score("groq", initial_health)
@@ -290,9 +292,26 @@ class TestRecoveryMechanism:
         # Remove groq from available_models (simulating it was removed due to failures)
         router.available_models = [m for m in router.available_models if m["provider"] != "groq"]
         
+        # Verify groq is not available before recovery
+        assert not any(m["provider"] == "groq" for m in router.available_models), "groq should not be in available_models"
+        
         # Set cached ping to True (simulating successful validation)
         # This prevents actual API call in _revalidate_providers
         router.cache.cache_set("ping_validation_groq", True, expire=3600)
+        
+        # Verify cache was set correctly
+        cached_ping = router.cache.cache_get("ping_validation_groq")
+        assert cached_ping is True, f"Cache should store True, got {cached_ping}"
+        
+        # Spy on _save_health_score to verify it gets called with 30
+        original_save = router._save_health_score
+        save_calls = []
+        
+        def spy_save_health_score(provider, score):
+            save_calls.append({"provider": provider, "score": score})
+            return original_save(provider, score)
+        
+        router._save_health_score = spy_save_health_score
         
         # Call the actual recovery flow
         router._revalidate_providers()
@@ -301,12 +320,16 @@ class TestRecoveryMechanism:
         groq_available = any(m["provider"] == "groq" for m in router.available_models)
         assert groq_available, "groq should be re-added to available_models"
         
+        # Verify _save_health_score was called with score=30 for groq
+        groq_boost_calls = [c for c in save_calls if c["provider"] == "groq" and c["score"] == 30]
+        assert len(groq_boost_calls) > 0, f"_save_health_score should be called with score=30, got calls: {save_calls}"
+        
         # Verify health was boosted to 30 (recovery logic)
         new_health = router.health_scores.get("groq")
         assert new_health == 30, f"Health should be boosted to 30 during recovery, got {new_health}"
         assert new_health > initial_health, f"Health should increase from {initial_health}"
         
-        # Verify it's persisted
+        # Verify it's persisted in cache
         cached_health = router.cache.cache_get("health_score_groq")
         assert cached_health == 30, f"Boosted health should be cached, got {cached_health}"
     
@@ -380,7 +403,7 @@ class TestProviderExhaustionAndFallback:
                 if call_count[0] <= 3:  # Init calls
                     return mock_litellm_completion(content="init")
                 elif "groq" in kwargs.get("model", ""):
-                    raise APIError(message="Groq down", model="groq", llm_provider="groq")
+                    raise APIError(message="Groq down", model="groq", llm_provider="groq", status_code=500)
                 else:
                     return mock_litellm_completion(content="Success from fallback provider")
             
