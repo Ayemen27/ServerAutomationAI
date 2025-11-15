@@ -8,6 +8,7 @@ from fastapi import FastAPI, Depends, HTTPException, Header, Request
 from fastapi.responses import HTMLResponse
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.templating import Jinja2Templates
+from fastapi.staticfiles import StaticFiles
 from typing import Optional, Dict, Any
 import os
 import uvicorn
@@ -47,6 +48,8 @@ def create_app():
 
 app = create_app()
 templates = Jinja2Templates(directory="dev_platform/web/templates")
+
+app.mount("/static", StaticFiles(directory="dev_platform/web/static"), name="static")
 
 
 async def get_coordinator():

@@ -5,57 +5,61 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>لوحة تحكم بالذكاء الاصطناعي</title>
+    
+    <link rel="stylesheet" href="/static/css/design-tokens.css">
+    <link rel="stylesheet" href="/static/css/themes/dark.css">
+    
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
     <style>
         body {
-            background-color: #f8f9fa;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--color-background-higher);
+            font-family: var(--font-family-base);
         }
         .metrics-grid {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
-            gap: 1rem;
-            margin-bottom: 1rem;
+            gap: var(--spacing-4);
+            margin-bottom: var(--spacing-4);
         }
         .metric {
-            padding: 1rem;
-            background: white;
-            border-radius: 0.5rem;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            padding: var(--spacing-4);
+            background: var(--color-background);
+            border-radius: var(--border-radius-base);
+            box-shadow: var(--shadow-1);
         }
         .workflow-item {
-            padding: 0.75rem;
-            background: white;
-            border-radius: 0.5rem;
-            margin-bottom: 0.5rem;
+            padding: var(--spacing-3);
+            background: var(--color-background);
+            border-radius: var(--border-radius-base);
+            margin-bottom: var(--spacing-2);
             display: flex;
-            gap: 1rem;
+            gap: var(--spacing-4);
             align-items: center;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            box-shadow: var(--shadow-1);
         }
         .nav-tabs .nav-link {
-            color: #495057;
+            color: var(--color-foreground-dimmer);
         }
         .nav-tabs .nav-link.active {
-            font-weight: bold;
+            font-weight: var(--font-weight-semibold);
         }
         .workflow-type-card {
-            border: 2px solid #dee2e6;
-            border-radius: 0.5rem;
-            padding: 1rem;
-            margin-bottom: 1rem;
+            border: var(--border-width-base) solid var(--color-border-default);
+            border-radius: var(--border-radius-base);
+            padding: var(--spacing-4);
+            margin-bottom: var(--spacing-4);
             cursor: pointer;
-            transition: all 0.3s;
+            transition: all var(--transition-slow);
         }
         .workflow-type-card:hover {
-            border-color: #0d6efd;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            border-color: var(--color-accent-primary);
+            box-shadow: var(--shadow-3);
         }
         .workflow-type-card.active {
-            border-color: #0d6efd;
-            background-color: #e7f1ff;
+            border-color: var(--color-accent-primary);
+            background-color: var(--color-accent-primary-subtle);
         }
     </style>
 </head>
