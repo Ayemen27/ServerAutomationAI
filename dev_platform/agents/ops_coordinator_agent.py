@@ -34,13 +34,17 @@ class OpsCoordinatorAgent(BaseAgent):
     - Alert and notification management
     """
     
-    def __init__(self):
+    def __init__(self, dry_run: bool = False, mock_agents: Optional[Dict] = None):
         super().__init__(
             agent_id="ops_coordinator",
             name="Ops Coordinator Agent",
             description="Workflow orchestration and agent coordination",
             permission_level="execute"
         )
+        
+        # Execution mode
+        self.dry_run = dry_run
+        self.mock_agents = mock_agents or {}
         
         # Active workflows
         self.active_workflows: Dict[str, Dict] = {}
@@ -834,6 +838,36 @@ class OpsCoordinatorAgent(BaseAgent):
         try:
             start_time = datetime.now()
             
+            # Dry run mode - simulate success
+            if self.dry_run:
+                logger.info(f"[DRY RUN] Would dispatch to {command.agent_id}: {command.action}")
+                return AgentResult(
+                    agent_id=command.agent_id,
+                    success=True,
+                    result={"simulated": True, "action": command.action},
+                    error=None,
+                    duration=0.001,
+                    timestamp=datetime.now().isoformat()
+                )
+            
+            # Mock mode - use provided mock
+            if command.agent_id in self.mock_agents:
+                mock_result = self.mock_agents[command.agent_id]
+                if callable(mock_result):
+                    result = mock_result(command.parameters)
+                else:
+                    result = mock_result
+                
+                return AgentResult(
+                    agent_id=command.agent_id,
+                    success=result.get("success", True),
+                    result=result,
+                    error=result.get("error"),
+                    duration=0.001,
+                    timestamp=datetime.now().isoformat()
+                )
+            
+            # Real execution
             # Import agents dynamically to avoid circular imports
             from . import (
                 get_planner_agent,
