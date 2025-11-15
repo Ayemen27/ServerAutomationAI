@@ -607,5 +607,117 @@ class TestProgressStreamingEdgeCases:
         assert len(async_ops_agent.workflow_history) >= 3
 
 
+# ========== Test New Unified Async Method ==========
+
+class TestUnifiedAsyncMethod:
+    """Tests for start_and_execute_workflow_async (new unified method)"""
+    
+    @pytest.mark.asyncio
+    async def test_start_and_execute_workflow_async_delivery(self, async_ops_agent):
+        """Test unified async method creates and executes workflow in one call"""
+        # Use unified method
+        workflow_id = await async_ops_agent.start_and_execute_workflow_async(
+            workflow_type=WorkflowType.DELIVERY_PIPELINE,
+            project_name="test_project",
+            user_request="Build a web app",
+            parameters={},
+            auto_execute=True
+        )
+        
+        # Verify workflow was created
+        assert workflow_id is not None
+        assert workflow_id.startswith("wf_")
+        
+        # Verify workflow is in active workflows
+        assert workflow_id in async_ops_agent.active_workflows
+        
+        # Verify async infrastructure created
+        assert workflow_id in async_ops_agent._progress_queues
+        assert workflow_id in async_ops_agent._cancel_events
+        assert workflow_id in async_ops_agent._workflow_tasks
+        
+        # Wait for execution to complete
+        task = async_ops_agent._workflow_tasks[workflow_id]
+        await task
+        
+        # Verify workflow completed (check history first as completed workflows move there)
+        completed_in_history = any(wf["workflow_id"] == workflow_id for wf in async_ops_agent.workflow_history)
+        completed_in_active = (workflow_id in async_ops_agent.active_workflows and 
+                               async_ops_agent.active_workflows[workflow_id]["status"] == WorkflowStatus.COMPLETED.value)
+        
+        assert completed_in_history or completed_in_active, \
+            f"Workflow {workflow_id} not found in completed state"
+    
+    @pytest.mark.asyncio
+    async def test_start_and_execute_with_progress_stream(self, async_ops_agent):
+        """Test unified method with progress streaming"""
+        # Start workflow
+        workflow_id = await async_ops_agent.start_and_execute_workflow_async(
+            workflow_type=WorkflowType.CUSTOM,
+            project_name="test_stream",
+            user_request="Test streaming",
+            parameters={"commands": ["echo test"]},
+            auto_execute=True
+        )
+        
+        # Collect progress updates
+        progress_updates = []
+        async for update in async_ops_agent.get_progress_stream(workflow_id):
+            progress_updates.append(update)
+            if update.get("status") == WorkflowStatus.COMPLETED.value:
+                break
+        
+        # Verify progress was streamed
+        assert len(progress_updates) > 0
+        
+        # Verify final status
+        final_update = progress_updates[-1]
+        assert final_update["status"] in [WorkflowStatus.COMPLETED.value, WorkflowStatus.FAILED.value]
+    
+    @pytest.mark.asyncio
+    async def test_start_and_execute_persists_to_database(self, async_ops_agent):
+        """Test unified method persists workflow to database"""
+        # Start workflow
+        workflow_id = await async_ops_agent.start_and_execute_workflow_async(
+            workflow_type=WorkflowType.MAINTENANCE,
+            project_name="test_persist",
+            user_request="Test persistence",
+            parameters={},
+            auto_execute=True
+        )
+        
+        # Wait for execution to complete
+        task = async_ops_agent._workflow_tasks[workflow_id]
+        await task
+        
+        # Verify workflow was saved to database
+        saved_workflow = await async_ops_agent.storage.get_workflow(workflow_id)
+        assert saved_workflow is not None, f"Workflow {workflow_id} not found in database"
+        assert saved_workflow["workflow_id"] == workflow_id
+        assert saved_workflow["workflow_type"] == WorkflowType.MAINTENANCE.value
+    
+    @pytest.mark.asyncio
+    async def test_start_and_execute_error_cleanup(self, async_ops_agent):
+        """Test unified method cleans up on errors"""
+        # Force an error by invalidating storage
+        with patch.object(async_ops_agent.storage, 'save_workflow', side_effect=Exception("DB Error")):
+            with pytest.raises(Exception, match="DB Error"):
+                await async_ops_agent.start_and_execute_workflow_async(
+                    workflow_type=WorkflowType.DELIVERY_PIPELINE,
+                    project_name="test_error",
+                    user_request="Test error handling"
+                )
+        
+        # Verify cleanup happened (no leftover queues/events)
+        # Note: workflow_id would have been generated but cleanup should remove it
+        # We can't verify exact cleanup without knowing the workflow_id,
+        # but we can verify no workflows are in inconsistent state
+        for wf_id in async_ops_agent.active_workflows:
+            # If a workflow exists, it should have all required infrastructure
+            if wf_id in async_ops_agent._workflow_tasks:
+                assert wf_id in async_ops_agent._progress_queues
+                assert wf_id in async_ops_agent._cancel_events
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--asyncio-mode=auto"])

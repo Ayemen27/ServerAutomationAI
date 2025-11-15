@@ -196,7 +196,11 @@ class OpsCoordinatorAgent(BaseAgent):
     
     def start_workflow(self, request: Dict) -> Dict:
         """
-        Start a new workflow
+        Start a new workflow (DEPRECATED - Use start_and_execute_workflow_async)
+        
+        ⚠️  DEPRECATED: This synchronous method is deprecated and will be removed
+        in a future version. Use `start_and_execute_workflow_async()` instead for
+        better performance and progress streaming.
         
         Args:
             request: StartWorkflowRequest dict
@@ -204,6 +208,13 @@ class OpsCoordinatorAgent(BaseAgent):
         Returns:
             StartWorkflowResponse dict
         """
+        import warnings
+        warnings.warn(
+            "start_workflow() is deprecated. Use start_and_execute_workflow_async() instead.",
+            DeprecationWarning,
+            stacklevel=2
+        )
+        
         try:
             # Validate request
             workflow_req = StartWorkflowRequest(**request)
@@ -513,7 +524,11 @@ class OpsCoordinatorAgent(BaseAgent):
     
     def execute_workflow(self, workflow_id: str) -> Dict:
         """
-        Execute a workflow end-to-end
+        Execute a workflow end-to-end (DEPRECATED - Use async methods)
+        
+        ⚠️  DEPRECATED: This synchronous method is deprecated and will be removed
+        in a future version. Use `start_and_execute_workflow_async()` or
+        `execute_workflow_async()` instead for async execution.
         
         Args:
             workflow_id: Workflow ID to execute
@@ -521,6 +536,13 @@ class OpsCoordinatorAgent(BaseAgent):
         Returns:
             Dict with execution results
         """
+        import warnings
+        warnings.warn(
+            "execute_workflow() is deprecated. Use async methods instead.",
+            DeprecationWarning,
+            stacklevel=2
+        )
+        
         try:
             if workflow_id not in self.active_workflows:
                 return {
@@ -681,6 +703,98 @@ class OpsCoordinatorAgent(BaseAgent):
                 task.cancel()
         
         return True
+    
+    async def start_and_execute_workflow_async(
+        self,
+        workflow_type: WorkflowType,
+        project_name: Optional[str] = None,
+        user_request: Optional[str] = None,
+        parameters: Optional[Dict] = None,
+        auto_execute: bool = True
+    ) -> str:
+        """
+        Unified async method: Create and execute a workflow in one call
+        
+        This is the primary async interface for workflows. It combines:
+        1. Workflow creation (generates ID, initializes state)
+        2. Async execution (background task with progress streaming)
+        
+        Args:
+            workflow_type: Type of workflow to create
+            project_name: Optional project name
+            user_request: Optional user request description
+            parameters: Optional workflow-specific parameters
+            auto_execute: Whether to auto-execute tasks
+        
+        Returns:
+            workflow_id: ID of the created and executing workflow
+        
+        Usage:
+            workflow_id = await coordinator.start_and_execute_workflow_async(
+                workflow_type=WorkflowType.DELIVERY_PIPELINE,
+                project_name="my_project",
+                user_request="Build a web app"
+            )
+            
+            async for update in coordinator.get_progress_stream(workflow_id):
+                print(f"Progress: {update['progress_percent']}%")
+        """
+        workflow_id = None
+        try:
+            # Ensure storage is initialized
+            if not self._storage_initialized:
+                await self.initialize_async()
+            
+            # Generate workflow ID
+            workflow_id = f"wf_{uuid.uuid4().hex[:8]}"
+            
+            # Initialize workflow data
+            workflow_data = {
+                "workflow_id": workflow_id,
+                "workflow_type": workflow_type.value,
+                "status": WorkflowStatus.PENDING.value,
+                "project_name": project_name,
+                "user_request": user_request,
+                "parameters": parameters or {},
+                "auto_execute": auto_execute,
+                "created_at": datetime.now().isoformat(),
+                "steps": [],
+                "current_step": None
+            }
+            
+            # Store in active workflows (in-memory)
+            self.active_workflows[workflow_id] = workflow_data
+            
+            # Persist to database
+            await self.storage.save_workflow(workflow_data)
+            
+            logger.info(f"Created workflow {workflow_id} of type {workflow_type.value}")
+            
+            # Create progress queue and cancel event
+            self._progress_queues[workflow_id] = asyncio.Queue()
+            self._cancel_events[workflow_id] = asyncio.Event()
+            
+            # Start background execution task
+            task = asyncio.create_task(
+                self._workflow_runner(workflow_id)
+            )
+            self._workflow_tasks[workflow_id] = task
+            
+            logger.info(f"Started async execution for workflow {workflow_id}")
+            
+            return workflow_id
+        
+        except Exception as e:
+            logger.error(f"Error in start_and_execute_workflow_async: {e}")
+            # Cleanup on error (only if workflow_id was created)
+            if workflow_id:
+                if workflow_id in self._progress_queues:
+                    del self._progress_queues[workflow_id]
+                if workflow_id in self._cancel_events:
+                    del self._cancel_events[workflow_id]
+                if workflow_id in self.active_workflows:
+                    del self.active_workflows[workflow_id]
+            raise
     
     async def _workflow_runner(self, workflow_id: str) -> None:
         """

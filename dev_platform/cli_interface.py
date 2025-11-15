@@ -77,7 +77,7 @@ class WorkflowScreen(Screen):
                 self.run_worker(self._handle_cancel())
     
     async def _start_workflow_async(self) -> None:
-        """Start the selected workflow asynchronously using new async API"""
+        """Start the selected workflow asynchronously using unified async API"""
         try:
             status_widget = self.query_one("#workflow-status", Static)
             start_btn = self.query_one("#start-workflow", Button)
@@ -85,33 +85,16 @@ class WorkflowScreen(Screen):
             
             status_widget.update("🚀 جاري تهيئة سير العمل...")
             
-            # Ensure coordinator is async-initialized
-            await self.coordinator.initialize_async()
+            # Use unified async method (combines create + execute)
+            self.workflow_id = await self.coordinator.start_and_execute_workflow_async(
+                workflow_type=self.workflow_type,
+                project_name="cli_project",
+                user_request="سير عمل بدأ من CLI/TUI",
+                parameters={},
+                auto_execute=True
+            )
             
-            # Create workflow first (synchronous part)
-            result = self.coordinator.start_workflow({
-                "action": "start_workflow",
-                "workflow_type": self.workflow_type.value,
-                "user_request": "سير عمل بدأ من CLI/TUI",
-                "project_name": "cli_project",
-                "parameters": {},
-                "auto_execute": True
-            })
-            
-            if not result.get("success"):
-                status_widget.update(f"❌ خطأ: {result.get('error', 'خطأ غير معروف')}")
-                return
-            
-            self.workflow_id = result.get("workflow_id")
-            
-            if not self.workflow_id:
-                status_widget.update("❌ خطأ: فشل الحصول على معرف سير العمل")
-                return
-            
-            status_widget.update(f"🚀 جاري بدء سير العمل {self.workflow_id}...")
-            
-            # Start async execution
-            await self.coordinator.execute_workflow_async(self.workflow_id)
+            status_widget.update(f"🚀 جاري تنفيذ سير العمل {self.workflow_id}...")
             
             # Update UI state
             self._is_running = True
