@@ -5,6 +5,7 @@ Built with Textual for rich terminal experience
 
 from typing import Optional
 from datetime import datetime
+import asyncio
 from textual.app import App, ComposeResult
 from textual.containers import Container, Horizontal, Vertical
 from textual.widgets import Header, Footer, Button, Static, Label, ProgressBar, ListItem, ListView
@@ -28,6 +29,7 @@ class WorkflowScreen(Screen):
     BINDINGS = [
         Binding("q", "quit", "Quit"),
         Binding("escape", "back", "Back to Menu"),
+        Binding("c", "cancel_workflow", "Cancel Workflow", show=False),
     ]
     
     def __init__(self, workflow_type: WorkflowType, coordinator: OpsCoordinatorAgent):
@@ -35,13 +37,20 @@ class WorkflowScreen(Screen):
         self.workflow_type = workflow_type
         self.coordinator = coordinator
         self.workflow_id: Optional[str] = None
+        self._is_running = False
+        self._stream_worker = None
     
     def compose(self) -> ComposeResult:
         yield Header()
         yield Container(
             Label(f"Workflow: {self.workflow_type.value}", id="workflow-title"),
             Static(self._get_workflow_description(), id="workflow-description"),
-            Button("Start Workflow", id="start-workflow", variant="primary"),
+            Horizontal(
+                Button("Start Workflow", id="start-workflow", variant="primary"),
+                Button("Cancel", id="cancel-workflow", variant="error", disabled=True),
+                id="button-row"
+            ),
+            ProgressBar(id="progress-bar", total=100, show_eta=False),
             Static("", id="workflow-status"),
             Static("", id="workflow-output"),
             id="workflow-container"
@@ -61,71 +70,147 @@ class WorkflowScreen(Screen):
     def on_button_pressed(self, event: Button.Pressed) -> None:
         """Handle button press"""
         if event.button.id == "start-workflow":
-            self.run_worker(self._start_workflow_async())
+            if not self._is_running:
+                self.run_worker(self._start_workflow_async())
+        elif event.button.id == "cancel-workflow":
+            if self._is_running:
+                self.run_worker(self._handle_cancel())
     
     async def _start_workflow_async(self) -> None:
-        """Start the selected workflow asynchronously"""
+        """Start the selected workflow asynchronously using new async API"""
         try:
             status_widget = self.query_one("#workflow-status", Static)
-            output_widget = self.query_one("#workflow-output", Static)
+            start_btn = self.query_one("#start-workflow", Button)
+            cancel_btn = self.query_one("#cancel-workflow", Button)
             
-            status_widget.update("🚀 Starting workflow...")
+            status_widget.update("🚀 Initializing workflow...")
             
-            # Start workflow via coordinator (in background)
-            result = await self.app.run_in_thread(
-                self.coordinator.execute,
-                {
-                    "action": "start_workflow",
-                    "workflow_type": self.workflow_type.value,
-                    "user_request": "CLI/TUI initiated workflow",
-                    "context": {}
-                }
-            )
+            # Ensure coordinator is async-initialized
+            await self.coordinator.initialize_async()
+            
+            # Create workflow first (synchronous part)
+            result = self.coordinator.start_workflow({
+                "action": "start_workflow",
+                "workflow_type": self.workflow_type.value,
+                "user_request": "CLI/TUI initiated workflow",
+                "project_name": "cli_project",
+                "parameters": {},
+                "auto_execute": True
+            })
+            
+            if not result.get("success"):
+                status_widget.update(f"❌ Error: {result.get('error', 'Unknown error')}")
+                return
             
             self.workflow_id = result.get("workflow_id")
+            status_widget.update(f"🚀 Starting workflow {self.workflow_id}...")
             
-            if result.get("status") == "success":
-                status_widget.update(f"✅ Workflow started: {self.workflow_id}")
-                output_widget.update(self._format_workflow_steps(result.get("steps", [])))
-                
-                # Start polling for progress
-                self.set_interval(2.0, self._poll_workflow_progress)
-            else:
-                status_widget.update(f"❌ Error: {result.get('message', 'Unknown error')}")
+            # Start async execution
+            await self.coordinator.execute_workflow_async(self.workflow_id)
+            
+            # Update UI state
+            self._is_running = True
+            start_btn.disabled = True
+            cancel_btn.disabled = False
+            
+            # Start streaming progress
+            self._stream_worker = self.run_worker(self._stream_progress_updates())
         
         except Exception as e:
             logger.error(f"Error starting workflow: {e}", exc_info=True)
             status_widget = self.query_one("#workflow-status", Static)
             status_widget.update(f"❌ Error: {str(e)}")
     
-    async def _poll_workflow_progress(self) -> None:
-        """Poll workflow progress for real-time updates"""
-        if not self.workflow_id:
-            return
-        
+    async def _stream_progress_updates(self) -> None:
+        """Stream real-time progress updates from workflow"""
         try:
-            result = await self.app.run_in_thread(
-                self.coordinator.execute,
-                {
-                    "action": "get_status",
-                    "workflow_id": self.workflow_id
-                }
-            )
+            if not self.workflow_id:
+                return
             
-            if result.get("status") == "success":
-                workflow_status = result.get("workflow_status")
-                output_widget = self.query_one("#workflow-output", Static)
+            progress_bar = self.query_one("#progress-bar", ProgressBar)
+            status_widget = self.query_one("#workflow-status", Static)
+            output_widget = self.query_one("#workflow-output", Static)
+            
+            output_lines = []
+            
+            async for update in self.coordinator.get_progress_stream(self.workflow_id):
+                # Update progress bar
+                if "progress_percent" in update:
+                    progress_bar.update(progress=update["progress_percent"])
                 
-                # Update display with current status
-                steps = result.get("steps", [])
-                output_widget.update(self._format_workflow_steps(steps))
+                # Update status message
+                if "message" in update:
+                    message = update["message"]
+                    output_lines.append(f"• {message}")
+                    output_widget.update("\n".join(output_lines[-10:]))  # Show last 10 lines
                 
-                # Stop polling if workflow completed
-                if workflow_status in ["completed", "failed", "cancelled"]:
-                    self._poll_timer = None
+                # Update status based on workflow state
+                if "status" in update:
+                    status_text = update["status"]
+                    
+                    if status_text == WorkflowStatus.COMPLETED.value:
+                        status_widget.update(f"✅ Workflow completed successfully")
+                        self._cleanup_after_completion()
+                        break
+                    elif status_text == WorkflowStatus.FAILED.value:
+                        error = update.get("error", "Unknown error")
+                        status_widget.update(f"❌ Workflow failed: {error}")
+                        self._cleanup_after_completion()
+                        break
+                    elif status_text == WorkflowStatus.CANCELLED.value:
+                        status_widget.update(f"🚫 Workflow cancelled")
+                        self._cleanup_after_completion()
+                        break
+                    elif status_text == WorkflowStatus.RUNNING.value:
+                        status_widget.update(f"🔄 Workflow running...")
+        
+        except asyncio.CancelledError:
+            logger.info("Progress stream cancelled")
+        except Exception as e:
+            logger.error(f"Error streaming progress: {e}", exc_info=True)
+            status_widget = self.query_one("#workflow-status", Static)
+            status_widget.update(f"❌ Stream error: {str(e)}")
+            self._cleanup_after_completion()
+    
+    async def _handle_cancel(self) -> None:
+        """Handle workflow cancellation"""
+        try:
+            if not self.workflow_id:
+                return
+            
+            status_widget = self.query_one("#workflow-status", Static)
+            status_widget.update("🚫 Cancelling workflow...")
+            
+            # Cancel async workflow
+            success = await self.coordinator.cancel_workflow_async(self.workflow_id)
+            
+            if success:
+                status_widget.update("🚫 Workflow cancelled")
+            else:
+                status_widget.update("⚠️ Failed to cancel workflow")
+            
+            self._cleanup_after_completion()
         
         except Exception as e:
-            logger.error(f"Error polling workflow: {e}", exc_info=True)
+            logger.error(f"Error cancelling workflow: {e}", exc_info=True)
+            status_widget = self.query_one("#workflow-status", Static)
+            status_widget.update(f"❌ Cancel error: {str(e)}")
+    
+    def _cleanup_after_completion(self) -> None:
+        """Cleanup UI state after workflow completion/failure/cancellation"""
+        try:
+            self._is_running = False
+            start_btn = self.query_one("#start-workflow", Button)
+            cancel_btn = self.query_one("#cancel-workflow", Button)
+            start_btn.disabled = False
+            cancel_btn.disabled = True
+        except Exception as e:
+            logger.error(f"Error in cleanup: {e}")
+    
+    def action_cancel_workflow(self) -> None:
+        """Action for cancel workflow binding (keyboard 'c')"""
+        if self._is_running:
+            self.run_worker(self._handle_cancel())
     
     def _format_workflow_steps(self, steps: list) -> str:
         """Format workflow steps for display"""
