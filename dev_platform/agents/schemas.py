@@ -280,3 +280,116 @@ class GenerateTestsResponse(BaseModel):
     test_code: Optional[str] = Field(None, description="Generated test code")
     tests_count: int = Field(0, description="Number of tests generated")
     estimated_coverage: Optional[float] = Field(None, description="Estimated coverage increase")
+
+
+# ========== Ops Coordinator Agent Schemas ==========
+
+
+class WorkflowType(str, Enum):
+    """Workflow type enumeration"""
+    DELIVERY_PIPELINE = "delivery_pipeline"
+    REGRESSION = "regression"
+    MAINTENANCE = "maintenance"
+    CUSTOM = "custom"
+
+
+class WorkflowStatus(str, Enum):
+    """Workflow execution status"""
+    PENDING = "pending"
+    RUNNING = "running"
+    PAUSED = "paused"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class AgentCommand(BaseModel):
+    """Schema for agent command"""
+    agent_id: str = Field(..., description="Target agent ID (planner, code_executor, qa_test)")
+    action: str = Field(..., description="Action to execute")
+    parameters: Dict = Field(default_factory=dict, description="Action parameters")
+    timeout: Optional[int] = Field(None, ge=1, description="Command timeout in seconds")
+
+
+class AgentResult(BaseModel):
+    """Schema for agent execution result"""
+    agent_id: str = Field(..., description="Agent that executed the command")
+    success: bool = Field(..., description="Whether command succeeded")
+    result: Optional[Dict] = Field(None, description="Result data")
+    error: Optional[str] = Field(None, description="Error message if failed")
+    duration: Optional[float] = Field(None, description="Execution duration in seconds")
+    timestamp: Optional[str] = Field(None, description="Completion timestamp")
+
+
+class ProjectProgressSnapshot(BaseModel):
+    """Schema for project progress snapshot"""
+    project_id: str = Field(..., description="Unique project ID")
+    workflow_id: str = Field(..., description="Current workflow ID")
+    workflow_type: WorkflowType = Field(..., description="Workflow type")
+    status: WorkflowStatus = Field(..., description="Current status")
+    tasks_total: int = Field(0, description="Total number of tasks")
+    tasks_completed: int = Field(0, description="Completed tasks")
+    tasks_failed: int = Field(0, description="Failed tasks")
+    start_time: Optional[str] = Field(None, description="Workflow start time")
+    current_agent: Optional[str] = Field(None, description="Currently executing agent")
+    metrics: Dict = Field(default_factory=dict, description="Additional metrics")
+
+
+class StartWorkflowRequest(BaseModel):
+    """Schema for starting a workflow"""
+    action: str = Field("start_workflow", description="Must be 'start_workflow'")
+    workflow_type: WorkflowType = Field(..., description="Type of workflow to start")
+    project_name: Optional[str] = Field(None, description="Project name")
+    user_request: Optional[str] = Field(None, description="User request (for delivery_pipeline)")
+    parameters: Dict = Field(default_factory=dict, description="Workflow-specific parameters")
+    auto_execute: bool = Field(True, description="Auto-execute tasks without user confirmation")
+
+
+class StartWorkflowResponse(BaseModel):
+    """Schema for workflow start response"""
+    success: bool = Field(..., description="Whether workflow started successfully")
+    workflow_id: str = Field(..., description="Unique workflow ID")
+    workflow_type: WorkflowType = Field(..., description="Workflow type")
+    status: WorkflowStatus = Field(..., description="Initial status")
+    message: Optional[str] = Field(None, description="Status message")
+    next_steps: List[str] = Field(default_factory=list, description="Next steps to execute")
+
+
+class WorkflowStatusUpdate(BaseModel):
+    """Schema for workflow status update"""
+    workflow_id: str = Field(..., description="Workflow ID")
+    status: WorkflowStatus = Field(..., description="Current status")
+    progress_percent: Optional[float] = Field(None, ge=0, le=100, description="Progress percentage")
+    current_step: Optional[str] = Field(None, description="Current step description")
+    agent_results: List[AgentResult] = Field(default_factory=list, description="Recent agent results")
+    errors: List[str] = Field(default_factory=list, description="Errors encountered")
+    timestamp: Optional[str] = Field(None, description="Update timestamp")
+
+
+class UserInteractionRequest(BaseModel):
+    """Schema for user interaction request"""
+    interaction_type: str = Field(..., description="Type: prompt, confirm, choice, input")
+    message: str = Field(..., description="Message to show user")
+    options: Optional[List[str]] = Field(None, description="Options for choice interaction")
+    default_value: Optional[str] = Field(None, description="Default value")
+    timeout: Optional[int] = Field(None, description="Timeout in seconds")
+
+
+class UserInteractionResponse(BaseModel):
+    """Schema for user interaction response"""
+    success: bool = Field(..., description="Whether user responded")
+    interaction_type: str = Field(..., description="Type of interaction")
+    user_input: Optional[str] = Field(None, description="User's input")
+    selected_option: Optional[str] = Field(None, description="Selected option (for choice)")
+    timed_out: bool = Field(False, description="Whether interaction timed out")
+
+
+class AlertNotification(BaseModel):
+    """Schema for alert notification"""
+    alert_type: str = Field(..., description="Type: info, warning, error, critical")
+    title: str = Field(..., description="Alert title")
+    message: str = Field(..., description="Alert message")
+    source: Optional[str] = Field(None, description="Source agent/workflow")
+    severity: SeverityLevel = Field(SeverityLevel.INFO, description="Severity level")
+    timestamp: Optional[str] = Field(None, description="Alert timestamp")
+    metadata: Dict = Field(default_factory=dict, description="Additional metadata")
