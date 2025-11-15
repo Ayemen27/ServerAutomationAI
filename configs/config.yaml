@@ -45,8 +45,8 @@ notifications:
     enabled: true
     smtp_server: "${EMAIL_HOST}"
     smtp_port: "${EMAIL_PORT}"
-    sender_email: "${SMTP_USER}"
-    sender_password: "${SMTP_PASSWORD}"
+    sender_email: "${EMAIL_USER}"
+    sender_password: "${EMAIL_PASSWORD}"
     recipient_emails:
       - "${SUPPORT_EMAIL}"
     use_tls: true

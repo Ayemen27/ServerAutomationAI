@@ -61,8 +61,8 @@ class TestDeveloperCLI:
         app = DeveloperCLI()
         async with app.run_test() as pilot:
             await pilot.pause()
-            assert app.title == "AI Multi-Agent Development Platform"
-            assert app.sub_title == "Phase 2A: Developer UX"
+            assert app.title == "لوحة تحكم بالذكاء الاصطناعي"
+            assert app.sub_title == "المرحلة 2أ: واجهة المطور"
 
 
 class TestMainMenuScreen:
@@ -80,7 +80,7 @@ class TestMainMenuScreen:
             
             app_title = app.screen.query_one("#app-title")
             assert app_title is not None
-            assert "AI Multi-Agent" in get_widget_text(app_title)
+            assert "لوحة تحكم" in get_widget_text(app_title)
     
     @pytest.mark.asyncio
     async def test_main_menu_bindings(self):
@@ -171,17 +171,17 @@ class TestWorkflowScreen:
         coordinator = OpsCoordinatorAgent(dry_run=True)
         
         delivery = WorkflowScreen(WorkflowType.DELIVERY_PIPELINE, coordinator)
-        assert "Plan" in delivery._get_workflow_description()
-        assert "Execute" in delivery._get_workflow_description()
+        assert "التخطيط" in delivery._get_workflow_description()
+        assert "التنفيذ" in delivery._get_workflow_description()
         
         regression = WorkflowScreen(WorkflowType.REGRESSION, coordinator)
-        assert "Regression" in regression._get_workflow_description()
+        assert "الانحدار" in regression._get_workflow_description()
         
         maintenance = WorkflowScreen(WorkflowType.MAINTENANCE, coordinator)
-        assert "maintenance" in maintenance._get_workflow_description().lower()
+        assert "الصيانة" in maintenance._get_workflow_description().lower() or "فحوصات" in maintenance._get_workflow_description()
         
         custom = WorkflowScreen(WorkflowType.CUSTOM, coordinator)
-        assert "Custom" in custom._get_workflow_description()
+        assert "مخصص" in custom._get_workflow_description()
     
     @pytest.mark.asyncio
     async def test_workflow_screen_renders(self):
@@ -257,7 +257,7 @@ class TestStatusScreen:
             
             title = app.screen.query_one("#status-title")
             assert title is not None
-            assert "Status" in get_widget_text(title)
+            assert "حالة" in get_widget_text(title)
     
     @pytest.mark.asyncio
     async def test_status_display_no_workflows(self):
@@ -266,7 +266,7 @@ class TestStatusScreen:
         screen = StatusScreen(coordinator)
         
         status = screen._get_status_display()
-        assert "No active workflows" in status
+        assert "لا يوجد سير عمل نشط" in status
     
     @pytest.mark.asyncio
     async def test_status_refresh_button_exists(self):
@@ -327,7 +327,7 @@ class TestHistoryScreen:
             
             title = app.screen.query_one("#history-title")
             assert title is not None
-            assert "History" in get_widget_text(title)
+            assert "سجل" in get_widget_text(title)
     
     @pytest.mark.asyncio
     async def test_history_display_no_history(self):
@@ -336,7 +336,7 @@ class TestHistoryScreen:
         screen = HistoryScreen(coordinator)
         
         history = screen._get_history_display()
-        assert "No workflow history" in history
+        assert "لا يوجد سجل سير عمل" in history
     
     @pytest.mark.asyncio
     async def test_history_screen_back_action(self):
@@ -373,7 +373,7 @@ class TestSimpleCLI:
         assert mock_console_instance.print.called
         call_args = [str(call) for call in mock_console_instance.print.call_args_list]
         
-        found_workflows = any("Available Workflows" in str(call) for call in call_args)
+        found_workflows = any("سير العمل المتاحة" in str(call) for call in call_args)
         assert found_workflows
     
     @patch('dev_platform.cli_interface.Console')
@@ -387,8 +387,8 @@ class TestSimpleCLI:
         assert mock_console_instance.print.called
         call_args = [str(call) for call in mock_console_instance.print.call_args_list]
         
-        found_active = any("Active Workflows" in str(call) for call in call_args)
-        found_history = any("Recent History" in str(call) for call in call_args)
+        found_active = any("سير العمل النشط" in str(call) for call in call_args)
+        found_history = any("السجل الأخير" in str(call) for call in call_args)
         
         assert found_active
         assert found_history
