@@ -151,11 +151,166 @@ class AgentCommunication:
         return self.message_history[-limit:]
     
     def get_system_status(self) -> Dict[str, Any]:
+        """الحصول على حالة النظام الكاملة
+        
+        Returns:
+            Dict يحتوي على معلومات الحالة الشاملة
+        """
         return {
             'registered_agents': list(self.agents.keys()),
             'active_agents': [name for name, active in self.agents.items() if active],
+            'inactive_agents': [name for name, active in self.agents.items() if not active],
             'queue_sizes': {name: self.get_queue_size(name) for name in self.agents.keys()},
-            'total_messages_processed': len(self.message_history)
+            'total_messages_processed': len(self.message_history),
+            'system_health': self._calculate_health_score()
+        }
+    
+    def _calculate_health_score(self) -> Dict[str, Any]:
+        """حساب نقاط صحة النظام
+        
+        Returns:
+            Dict يحتوي على نقاط الصحة والتفاصيل
+        """
+        total_agents = len(self.agents)
+        active_agents = sum(1 for active in self.agents.values() if active)
+        
+        # فحص الطوابير الممتلئة
+        full_queues = 0
+        overloaded_agents = []
+        for name, agent_queue in self.message_queues.items():
+            size = agent_queue.qsize()
+            if size > 800:  # 80% من الحد الأقصى 1000
+                full_queues += 1
+                overloaded_agents.append({'agent': name, 'queue_size': size})
+        
+        # حساب النقاط (0-100)
+        health_score = 100
+        
+        # خصم نقاط للوكلاء غير النشطين
+        if total_agents > 0:
+            inactive_penalty = ((total_agents - active_agents) / total_agents) * 30
+            health_score -= inactive_penalty
+        
+        # خصم نقاط للطوابير الممتلئة
+        if total_agents > 0:
+            queue_penalty = (full_queues / total_agents) * 40
+            health_score -= queue_penalty
+        
+        return {
+            'score': max(0, int(health_score)),
+            'status': 'healthy' if health_score >= 80 else 'degraded' if health_score >= 50 else 'unhealthy',
+            'active_agents_ratio': f"{active_agents}/{total_agents}" if total_agents > 0 else "0/0",
+            'overloaded_agents': overloaded_agents,
+            'warnings': self._generate_health_warnings(health_score, overloaded_agents)
+        }
+    
+    def _generate_health_warnings(self, health_score: float, overloaded_agents: list) -> list:
+        """توليد تحذيرات صحية
+        
+        Args:
+            health_score: نقاط الصحة الحالية
+            overloaded_agents: قائمة الوكلاء المحملة بشكل زائد
+        
+        Returns:
+            قائمة التحذيرات
+        """
+        warnings = []
+        
+        if health_score < 50:
+            warnings.append("صحة النظام منخفضة للغاية - تحقق من الوكلاء غير النشطين")
+        elif health_score < 80:
+            warnings.append("صحة النظام متدهورة - مراقبة موصى بها")
+        
+        if overloaded_agents:
+            for agent_info in overloaded_agents:
+                warnings.append(
+                    f"الطابور ممتلئ تقريباً للوكيل '{agent_info['agent']}' "
+                    f"({agent_info['queue_size']}/1000 رسالة)"
+                )
+        
+        return warnings
+    
+    def health_check(self) -> Dict[str, Any]:
+        """فحص صحة نظام الاتصال
+        
+        Returns:
+            Dict يحتوي على حالة الصحة والتفاصيل
+        """
+        status = self.get_system_status()
+        health = status['system_health']
+        
+        return {
+            'healthy': health['status'] == 'healthy',
+            'status': health['status'],
+            'score': health['score'],
+            'active_agents': len(status['active_agents']),
+            'total_agents': len(status['registered_agents']),
+            'warnings': health['warnings'],
+            'details': {
+                'queue_sizes': status['queue_sizes'],
+                'overloaded_agents': health['overloaded_agents']
+            }
+        }
+    
+    def is_agent_responsive(self, agent_name: str, timeout: int = 5) -> bool:
+        """فحص استجابة الوكيل
+        
+        Args:
+            agent_name: اسم الوكيل
+            timeout: مهلة الانتظار بالثواني
+        
+        Returns:
+            True إذا كان الوكيل مستجيباً
+        """
+        if agent_name not in self.agents:
+            self.logger.warning(f"الوكيل '{agent_name}' غير مسجل")
+            return False
+        
+        if not self.agents[agent_name]:
+            self.logger.debug(f"الوكيل '{agent_name}' غير نشط")
+            return False
+        
+        # فحص حجم الطابور
+        queue_size = self.get_queue_size(agent_name)
+        if queue_size >= 900:  # 90% ممتلئ
+            self.logger.warning(f"طابور الوكيل '{agent_name}' ممتلئ تقريباً ({queue_size}/1000)")
+            return False
+        
+        return True
+    
+    def get_statistics(self) -> Dict[str, Any]:
+        """الحصول على إحصائيات النظام التفصيلية
+        
+        Returns:
+            Dict يحتوي على الإحصائيات
+        """
+        # حساب إحصائيات الرسائل
+        message_types_count = {}
+        priority_distribution = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
+        
+        for msg in self.message_history:
+            msg_type = msg.get('message_type', 'unknown')
+            message_types_count[msg_type] = message_types_count.get(msg_type, 0) + 1
+            
+            priority = msg.get('priority', 5)
+            if priority in priority_distribution:
+                priority_distribution[priority] += 1
+        
+        # حساب متوسط حجم الطوابير
+        queue_sizes = [self.get_queue_size(name) for name in self.agents.keys()]
+        avg_queue_size = sum(queue_sizes) / len(queue_sizes) if queue_sizes else 0
+        
+        return {
+            'total_messages': len(self.message_history),
+            'message_types': message_types_count,
+            'priority_distribution': priority_distribution,
+            'average_queue_size': round(avg_queue_size, 2),
+            'max_queue_size': max(queue_sizes) if queue_sizes else 0,
+            'agents': {
+                'total': len(self.agents),
+                'active': sum(1 for active in self.agents.values() if active),
+                'inactive': sum(1 for active in self.agents.values() if not active)
+            }
         }
 
 
