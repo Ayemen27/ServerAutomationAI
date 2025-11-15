@@ -27,3 +27,4 @@ pytest-mock>=3.11.0
 
 # Optional: Web Panel (مؤجل حالياً)
 # streamlit>=1.28.0
+aiosqlite

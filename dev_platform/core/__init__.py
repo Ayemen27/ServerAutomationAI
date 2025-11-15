@@ -5,6 +5,7 @@ from .cache_manager import CacheManager, get_cache_manager
 from .model_router import ModelRouter, get_model_router
 from .tool_registry import ToolRegistry, get_tool_registry
 from .sandbox import ExecutionSandbox, get_sandbox
+from .workflow_storage import WorkflowStorage
 
 __all__ = [
     "SecretsManager",
@@ -16,5 +17,6 @@ __all__ = [
     "ToolRegistry",
     "get_tool_registry",
     "ExecutionSandbox",
-    "get_sandbox"
+    "get_sandbox",
+    "WorkflowStorage"
 ]
