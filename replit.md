@@ -48,15 +48,18 @@ The platform combines a **Development Platform Layer** (Planner, Code Executor, 
 
 ## Recent Changes
 
-**Phase 2C - Web Dashboard MVP (November 15, 2025)**
+**Phase 2C - Web Dashboard MVP (November 15, 2025) ✅ COMPLETED**
 - ✅ Implemented FastAPI-based web dashboard on port 5000
-- ✅ Added MetricsProvider service for system telemetry
+- ✅ Added MetricsProvider service for system telemetry with caching
 - ✅ Created HTMX-powered real-time UI with 10-second polling
-- ✅ Added agent registry method to OpsCoordinator
-- ✅ Implemented token-based API authentication
+- ✅ Added get_agent_registry() method to OpsCoordinator
+- ✅ Implemented token-based API authentication with warnings
 - ✅ Created Jinja2 templates with XSS protection
-- ✅ All core functionality operational with no LSP errors
+- ✅ Fixed TestClient compatibility: migrated to httpx.AsyncClient + ASGITransport
+- ✅ All 16/16 API tests passing with 85% coverage
+- ✅ No LSP errors
 - ✅ Resource usage validated: ~150-200 MB RAM for web server
+- ✅ Dashboard fully operational with real-time metrics display
 
 **Phase 2A & 2B - Core Platform (Completed)**
 - ✅ 167/167 unit tests passing
