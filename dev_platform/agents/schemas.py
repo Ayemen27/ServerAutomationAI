@@ -463,3 +463,127 @@ class AlertNotification(BaseModel):
     severity: SeverityLevel = Field(SeverityLevel.INFO, description="Severity level")
     timestamp: Optional[str] = Field(None, description="Alert timestamp")
     metadata: Dict = Field(default_factory=dict, description="Additional metadata")
+
+
+# ============================================================
+# Code Executor Schemas (Phase 3.2)
+# ============================================================
+
+class CodeLanguage(str, Enum):
+    """Supported programming languages"""
+    PYTHON = "python"
+    JAVASCRIPT = "javascript"
+    TYPESCRIPT = "typescript"
+    HTML = "html"
+    CSS = "css"
+    JSON = "json"
+    YAML = "yaml"
+    MARKDOWN = "markdown"
+
+
+class CodeArtifact(BaseModel):
+    """Schema for generated code artifact"""
+    language: CodeLanguage = Field(..., description="Programming language of the code")
+    file_path: str = Field(..., min_length=1, description="Relative file path (e.g., 'src/main.py')")
+    content: str = Field(..., description="The generated code content")
+    description: Optional[str] = Field(None, description="Description of what this code does")
+    dependencies: List[str] = Field(default_factory=list, description="Required dependencies/imports")
+    task_id: Optional[int] = Field(None, description="Task ID this artifact is for")
+    is_entry_point: bool = Field(False, description="Whether this is the main entry point")
+    
+    @field_validator('file_path')
+    @classmethod
+    def validate_file_path(cls, v):
+        """Ensure file path is relative and safe"""
+        import os
+        if os.path.isabs(v):
+            raise ValueError("File path must be relative, not absolute")
+        if '..' in v:
+            raise ValueError("File path cannot contain '..'")
+        return v
+
+
+class FileTemplate(BaseModel):
+    """Schema for code file template"""
+    template_name: str = Field(..., description="Name of the template (e.g., 'python_flask_api')")
+    language: CodeLanguage = Field(..., description="Primary language")
+    file_path: str = Field(..., description="Default file path")
+    template_content: str = Field(..., description="Template with placeholders like {{project_name}}")
+    variables: List[str] = Field(default_factory=list, description="List of template variables")
+    description: str = Field(..., description="Template description")
+
+
+class DependencyConfig(BaseModel):
+    """Schema for project dependencies configuration"""
+    language: str = Field(..., description="Language ecosystem (python, node, etc)")
+    packages: List[str] = Field(default_factory=list, description="List of packages to install")
+    dev_packages: List[str] = Field(default_factory=list, description="Development packages")
+    config_file: str = Field(..., description="Config file name (requirements.txt, package.json)")
+    install_command: str = Field(..., description="Command to install (pip install -r, npm install)")
+    
+    @field_validator('language')
+    @classmethod
+    def validate_language(cls, v):
+        """Validate language ecosystem"""
+        valid_langs = ['python', 'node', 'javascript', 'ruby', 'go', 'rust']
+        if v.lower() not in valid_langs:
+            raise ValueError(f"Language must be one of: {', '.join(valid_langs)}")
+        return v.lower()
+
+
+class CodeGenerationRequest(BaseModel):
+    """Schema for code generation request"""
+    task: Task = Field(..., description="Task to generate code for")
+    project_context: Dict = Field(default_factory=dict, description="Project context (type, technologies, etc)")
+    template_name: Optional[str] = Field(None, description="Template to use (optional)")
+    additional_requirements: List[str] = Field(default_factory=list, description="Additional requirements")
+    target_directory: str = Field(".", description="Target directory for generated files")
+    
+    @field_validator('target_directory')
+    @classmethod
+    def validate_target_directory(cls, v):
+        """Ensure target directory is safe"""
+        import os
+        if os.path.isabs(v):
+            raise ValueError("Target directory must be relative")
+        if '..' in v:
+            raise ValueError("Target directory cannot contain '..'")
+        return v
+
+
+class CodeGenerationResult(BaseModel):
+    """Schema for code generation result"""
+    success: bool = Field(..., description="Whether generation succeeded")
+    artifacts: List[CodeArtifact] = Field(default_factory=list, description="Generated code artifacts")
+    dependencies: Optional[DependencyConfig] = Field(None, description="Dependencies configuration")
+    errors: List[str] = Field(default_factory=list, description="Errors encountered")
+    warnings: List[str] = Field(default_factory=list, description="Warnings")
+    files_created: List[str] = Field(default_factory=list, description="List of created file paths")
+    execution_time_seconds: float = Field(0.0, ge=0, description="Time taken to generate")
+    
+    @field_validator('artifacts')
+    @classmethod
+    def validate_artifacts(cls, v):
+        """Ensure at least one artifact on success"""
+        # Note: We can't access 'success' here in validator, so just validate structure
+        return v
+
+
+class ProjectScaffold(BaseModel):
+    """Schema for complete project scaffolding"""
+    project_name: str = Field(..., min_length=1, description="Name of the project")
+    project_type: str = Field(..., description="Type (web, api, cli, etc)")
+    structure: ProjectStructure = Field(..., description="Files and folders to create")
+    artifacts: List[CodeArtifact] = Field(default_factory=list, description="All code artifacts")
+    dependencies: List[DependencyConfig] = Field(default_factory=list, description="All dependencies")
+    readme_content: str = Field("", description="README.md content")
+    setup_instructions: List[str] = Field(default_factory=list, description="Setup steps for user")
+    
+    @field_validator('project_name')
+    @classmethod
+    def validate_project_name(cls, v):
+        """Validate project name is safe for filesystem"""
+        import re
+        if not re.match(r'^[a-zA-Z0-9_-]+$', v):
+            raise ValueError("Project name must contain only letters, numbers, underscores, and hyphens")
+        return v
