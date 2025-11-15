@@ -2,7 +2,7 @@
 Pydantic Schemas for Agent Data Validation
 """
 
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Union
 from enum import Enum
 from pydantic import BaseModel, Field, field_validator
 
@@ -40,7 +40,7 @@ class Task(BaseModel):
 
 class ProjectStructure(BaseModel):
     """Schema for project file structure"""
-    files: List[str] = Field(default_factory=list, description="List of files to create")
+    files: List[Union[str, Dict]] = Field(default_factory=list, description="List of files to create (strings or dicts with 'path' and 'content')")
     folders: List[str] = Field(default_factory=list, description="List of folders to create")
 
 

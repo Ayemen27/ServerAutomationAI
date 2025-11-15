@@ -22,9 +22,15 @@ class TestCodeExecutorIntegration:
     @pytest.mark.asyncio
     async def test_complete_code_generation_flow(self, tmp_path):
         """Test complete flow: generate code + create files + install deps"""
-        with patch('dev_platform.core.cache_manager.CacheManager'), \
+        with patch('dev_platform.core.cache_manager.CacheManager') as mock_cache_cls, \
              patch('dev_platform.core.secrets_manager.SecretsManager'), \
              patch('dev_platform.core.tool_registry.ToolRegistry'):
+            
+            # Configure cache to return None (no cached results)
+            mock_cache = Mock()
+            mock_cache.cache_get = Mock(return_value=None)
+            mock_cache.cache_set = Mock()
+            mock_cache_cls.return_value = mock_cache
             
             agent = CodeExecutorAgent()
             
@@ -40,7 +46,10 @@ class TestCodeExecutorIntegration:
     return None""",
                 "tokens_used": 100
             })
-            agent.model_router = mock_router
+            
+            # Directly set code generator's model_router
+            agent._ensure_tools_loaded()
+            agent._code_generator.model_router = mock_router
             
             # Step 1: Generate code
             task = Task(
@@ -91,9 +100,15 @@ class TestCodeExecutorIntegration:
     @pytest.mark.asyncio
     async def test_multi_file_project_generation(self, tmp_path):
         """Test generating a multi-file project"""
-        with patch('dev_platform.core.cache_manager.CacheManager'), \
+        with patch('dev_platform.core.cache_manager.CacheManager') as mock_cache_cls, \
              patch('dev_platform.core.secrets_manager.SecretsManager'), \
              patch('dev_platform.core.tool_registry.ToolRegistry'):
+            
+            # Configure cache to return None (no cached results)
+            mock_cache = Mock()
+            mock_cache.cache_get = Mock(return_value=None)
+            mock_cache.cache_set = Mock()
+            mock_cache_cls.return_value = mock_cache
             
             agent = CodeExecutorAgent()
             mock_router = Mock()
@@ -102,7 +117,10 @@ class TestCodeExecutorIntegration:
                 "content": "# Generated code",
                 "tokens_used": 50
             })
-            agent.model_router = mock_router
+            
+            # Directly set code generator's model_router
+            agent._ensure_tools_loaded()
+            agent._code_generator.model_router = mock_router
             
             # Generate multiple files
             tasks = [
