@@ -1166,6 +1166,12 @@ class OpsCoordinatorAgent(BaseAgent):
             plan = plan_result.result.get("plan", {}) if plan_result.result else {}
             tasks = plan.get("tasks", [])
             
+            # Save ProjectPlan to workflow storage (Phase 3.1 integration)
+            workflow["project_plan"] = plan
+            self._safe_async_run(self.storage.save_workflow(workflow))
+            logger.info(f"[{workflow_id}] ✓ Saved ProjectPlan: {len(tasks)} tasks, "
+                       f"{plan.get('resource_estimate', {}).get('total_estimated_hours', 0):.1f}h estimated")
+            
             # Step 2: Task dispatch and execution
             logger.info(f"[{workflow_id}] Step 2: Executing {len(tasks)} tasks")
             
@@ -1449,6 +1455,12 @@ class OpsCoordinatorAgent(BaseAgent):
             # Extract plan
             plan = plan_result.result.get("plan", {}) if plan_result.result else {}
             tasks = plan.get("tasks", [])
+            
+            # Save ProjectPlan to workflow storage (Phase 3.1 integration)
+            workflow["project_plan"] = plan
+            await self.storage.save_workflow(workflow)
+            logger.info(f"[{workflow_id}] ✓ Saved ProjectPlan: {len(tasks)} tasks, "
+                       f"{plan.get('resource_estimate', {}).get('total_estimated_hours', 0):.1f}h estimated")
             
             # Step 2: Task execution
             if cancel_event.is_set():

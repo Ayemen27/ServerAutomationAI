@@ -616,3 +616,132 @@ class TestEndToEndProjectPlan:
             
             # Task 3 should be complex (refactor)
             assert tasks[2]['complexity'] == 'complex'
+
+
+class TestAsyncAPIMethods:
+    """Test async API methods (Phase 3.1 Roadmap Compliance)"""
+    
+    @pytest.mark.asyncio
+    async def test_analyze_user_request_async(self, planner):
+        """Test async analyze_user_request returns ProjectPlan"""
+        plan = {
+            "understanding": "Build a REST API for user management",
+            "project_type": "api",
+            "technologies": ["python", "fastapi"],
+            "tasks": [
+                {"id": 1, "title": "Setup project", "description": "Initialize FastAPI project", "dependencies": []},
+                {"id": 2, "title": "Create models", "description": "Define data models", "dependencies": [1]}
+            ],
+            "structure": {"files": ["main.py"], "folders": ["api"]},
+            "next_steps": ["Install dependencies", "Configure database"]
+        }
+        
+        with patch.object(planner.model, 'chat', return_value={"content": json.dumps(plan), "tokens_used": 100}):
+            result = await planner.analyze_user_request("Build a REST API")
+            
+            assert result['project_type'] == 'api'
+            assert len(result['tasks']) == 2
+            assert 'resource_estimate' in result
+            assert 'structure' in result
+    
+    @pytest.mark.asyncio
+    async def test_analyze_user_request_with_fallback(self, planner):
+        """Test async analyze_user_request uses fallback on invalid JSON"""
+        # PlannerAgent has resilient fallback mechanism
+        with patch.object(planner.model, 'chat', return_value={"content": "invalid json", "tokens_used": 50}):
+            result = await planner.analyze_user_request("Invalid request")
+            
+            # Should still succeed using fallback text extraction
+            assert result is not None
+            assert 'tasks' in result
+            assert len(result['tasks']) >= 1  # Fallback generates at least 1 task
+    
+    @pytest.mark.asyncio
+    async def test_create_task_breakdown(self, planner):
+        """Test create_task_breakdown extracts tasks from ProjectPlan"""
+        project_plan = {
+            "understanding": "Test project",
+            "project_type": "cli",
+            "tasks": [
+                {"id": 1, "title": "Task 1", "description": "First task", "dependencies": [], "estimated_hours": 2.0, "complexity": "simple", "agent_type": "executor"},
+                {"id": 2, "title": "Task 2", "description": "Second task", "dependencies": [1], "estimated_hours": 4.0, "complexity": "moderate", "agent_type": "executor"}
+            ],
+            "resource_estimate": {
+                "total_estimated_hours": 6.0,
+                "estimated_completion_days": 0.75,
+                "complexity_breakdown": {"simple": 1, "moderate": 1},
+                "total_tasks": 2,
+                "critical_path_hours": 6.0,
+                "recommended_team_size": 1
+            }
+        }
+        
+        tasks = await planner.create_task_breakdown(project_plan)
+        
+        assert len(tasks) == 2
+        assert tasks[0]['id'] == 1
+        assert tasks[0]['estimated_hours'] == 2.0
+        assert tasks[1]['dependencies'] == [1]
+    
+    @pytest.mark.asyncio
+    async def test_create_task_breakdown_empty_plan(self, planner):
+        """Test create_task_breakdown with empty plan returns empty list"""
+        empty_plan = {"tasks": []}
+        
+        tasks = await planner.create_task_breakdown(empty_plan)
+        
+        assert len(tasks) == 0
+    
+    @pytest.mark.asyncio
+    async def test_estimate_resources_async(self, planner):
+        """Test async estimate_resources returns ResourceEstimate"""
+        tasks = [
+            Task(id=1, title="Setup", description="Install packages", dependencies=[], estimated_hours=1.0, complexity=TaskComplexity.SIMPLE, agent_type="executor"),
+            Task(id=2, title="Implement", description="Build feature", dependencies=[1], estimated_hours=4.0, complexity=TaskComplexity.MODERATE, agent_type="executor")
+        ]
+        
+        estimate = await planner.estimate_resources_async(tasks)
+        
+        assert isinstance(estimate, ResourceEstimate)
+        assert estimate.total_tasks == 2
+        assert estimate.total_estimated_hours == 5.0
+        assert estimate.estimated_completion_days == pytest.approx(0.625, rel=0.01)
+        assert estimate.complexity_breakdown.get('simple') == 1
+        assert estimate.complexity_breakdown.get('moderate') == 1
+    
+    @pytest.mark.asyncio
+    async def test_generate_project_structure_async(self, planner):
+        """Test async generate_project_structure returns ProjectStructure"""
+        structure = await planner.generate_project_structure_async('web', ['react', 'javascript'])
+        
+        assert isinstance(structure, ProjectStructure)
+        assert 'index.html' in structure.files
+        assert 'package.json' in structure.files
+        assert 'src' in structure.folders
+        assert 'src/components' in structure.folders
+    
+    @pytest.mark.asyncio
+    async def test_all_async_methods_integration(self, planner):
+        """Test full workflow using all async API methods"""
+        # Step 1: Analyze user request
+        plan = {
+            "understanding": "Build CLI tool",
+            "project_type": "cli",
+            "technologies": ["python"],
+            "tasks": [
+                {"id": 1, "title": "Setup", "description": "Initialize project", "dependencies": []}
+            ],
+            "structure": {"files": ["main.py"], "folders": ["src"]},
+            "next_steps": ["Install dependencies"]
+        }
+        
+        with patch.object(planner.model, 'chat', return_value={"content": json.dumps(plan), "tokens_used": 100}):
+            project_plan = await planner.analyze_user_request("Build CLI tool")
+        
+        # Step 2: Extract tasks
+        tasks = await planner.create_task_breakdown(project_plan)
+        assert len(tasks) >= 1
+        
+        # Step 3: Verify structure was generated
+        assert 'structure' in project_plan
+        assert 'resource_estimate' in project_plan

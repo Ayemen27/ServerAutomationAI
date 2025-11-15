@@ -354,6 +354,97 @@ Respond with ONLY the JSON object. No markdown code blocks, no explanations."""
         else:
             return 'executor'
     
+    # === ASYNC API METHODS (Phase 3.1 Roadmap Compliance) ===
+    
+    async def analyze_user_request(self, request: str) -> Dict:
+        """
+        تحليل طلب المستخدم وإنشاء خطة مشروع كاملة (Phase 3.1 API)
+        
+        Args:
+            request: طلب المستخدم
+        
+        Returns:
+            ProjectPlan dictionary محسّن مع تقديرات الموارد وهيكل المشروع
+        """
+        import asyncio
+        
+        # Run synchronous execute() in thread pool to avoid blocking
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(
+            None,
+            self.execute,
+            {"user_request": request}
+        )
+        
+        # Return the ProjectPlan if successful
+        if result.get('success'):
+            return result.get('plan', {})
+        else:
+            raise ValueError(f"Failed to analyze request: {result.get('error')}")
+    
+    async def create_task_breakdown(self, project_plan: Dict) -> List[Dict]:
+        """
+        استخراج وإرجاع قائمة المهام المفصلة من ProjectPlan (Phase 3.1 API)
+        
+        Args:
+            project_plan: ProjectPlan dictionary (من analyze_user_request)
+        
+        Returns:
+            قائمة المهام المفصلة مع البيانات الوصفية (estimated_hours, complexity, agent_type)
+        """
+        tasks = project_plan.get('tasks', [])
+        
+        if not tasks:
+            logger.warning("No tasks found in project plan")
+            return []
+        
+        logger.info(f"Extracted {len(tasks)} tasks from project plan")
+        return tasks
+    
+    async def estimate_resources_async(self, tasks: List[Task]) -> ResourceEstimate:
+        """
+        تقدير الموارد المطلوبة async (Phase 3.1 API)
+        
+        Args:
+            tasks: قائمة كائنات Task
+        
+        Returns:
+            ResourceEstimate مع التقديرات الكاملة
+        """
+        import asyncio
+        
+        # Run synchronous estimate_resources in thread pool
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(
+            None,
+            self.estimate_resources,
+            tasks
+        )
+    
+    async def generate_project_structure_async(self, project_type: str, technologies: List[str]) -> ProjectStructure:
+        """
+        توليد هيكل الملفات والمجلدات async (Phase 3.1 API)
+        
+        Args:
+            project_type: نوع المشروع (web, api, cli, etc.)
+            technologies: قائمة التقنيات المستخدمة
+        
+        Returns:
+            ProjectStructure مع قوائم الملفات والمجلدات
+        """
+        import asyncio
+        
+        # Run synchronous generate_project_structure in thread pool
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(
+            None,
+            self.generate_project_structure,
+            project_type,
+            technologies
+        )
+    
+    # === END ASYNC API METHODS ===
+    
     def _attempt_recovery(
         self,
         failed_content: str,
