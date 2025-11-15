@@ -66,3 +66,74 @@ class Plan(BaseModel):
         if v.lower() not in valid_types:
             return 'other'
         return v.lower()
+
+
+class CodeExecutionRequest(BaseModel):
+    """Schema for code execution request"""
+    action: str = Field(..., description="Action: execute_python, execute_bash, file_operation, install_package")
+    code: Optional[str] = Field(None, description="Python code to execute (for execute_python)")
+    command: Optional[str] = Field(None, description="Bash command to execute (for execute_bash)")
+    timeout: Optional[int] = Field(None, ge=1, le=600, description="Timeout in seconds (1-600)")
+    cwd: Optional[str] = Field(None, description="Working directory for bash commands")
+    
+    @field_validator('action')
+    @classmethod
+    def validate_action(cls, v):
+        """Validate action type"""
+        valid_actions = ['execute_python', 'execute_bash', 'file_operation', 'install_package']
+        if v not in valid_actions:
+            raise ValueError(f"Invalid action. Must be one of: {', '.join(valid_actions)}")
+        return v
+
+
+class FileOperationRequest(BaseModel):
+    """Schema for file operation request"""
+    action: str = Field("file_operation", description="Must be 'file_operation'")
+    operation: str = Field(..., description="Operation: read, write, list, delete")
+    path: Optional[str] = Field(None, description="File/directory path")
+    content: Optional[str] = Field(None, description="Content to write (for write operation)")
+    create_dirs: bool = Field(True, description="Create parent directories if needed")
+    recursive: bool = Field(False, description="Recursive listing (for list operation)")
+    pattern: Optional[str] = Field(None, description="File pattern filter (for list operation)")
+    
+    @field_validator('operation')
+    @classmethod
+    def validate_operation(cls, v):
+        """Validate file operation type"""
+        valid_ops = ['read', 'write', 'list', 'delete']
+        if v not in valid_ops:
+            raise ValueError(f"Invalid operation. Must be one of: {', '.join(valid_ops)}")
+        return v
+
+
+class PackageInstallRequest(BaseModel):
+    """Schema for package installation request"""
+    action: str = Field("install_package", description="Must be 'install_package'")
+    language: str = Field(..., description="Language: python, node, npm, pip")
+    packages: List[str] = Field(..., min_length=1, description="List of packages to install")
+    save: bool = Field(True, description="Save to requirements.txt/package.json")
+    
+    @field_validator('language')
+    @classmethod
+    def validate_language(cls, v):
+        """Normalize language name"""
+        language_map = {
+            'py': 'python',
+            'pip': 'python',
+            'js': 'node',
+            'javascript': 'node',
+            'npm': 'node'
+        }
+        normalized = language_map.get(v.lower(), v.lower())
+        if normalized not in ['python', 'node']:
+            raise ValueError(f"Unsupported language: {v}. Supported: python, node")
+        return normalized
+
+
+class ExecutionResult(BaseModel):
+    """Schema for execution result"""
+    success: bool = Field(..., description="Whether execution succeeded")
+    output: Optional[str] = Field(None, description="Standard output")
+    error: Optional[str] = Field(None, description="Error message if any")
+    returncode: Optional[int] = Field(None, description="Return code (for bash)")
+    timestamp: Optional[str] = Field(None, description="Execution timestamp")
