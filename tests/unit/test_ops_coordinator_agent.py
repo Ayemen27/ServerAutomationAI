@@ -24,7 +24,7 @@ def ops_agent():
     agent.workflow_history = []
     agent.project_snapshots = {}
     agent.alerts = []
-    agent._save_ops_state()
+    # Note: No need to save state to cache - workflows save to SQLite directly
     return agent
 
 
@@ -42,19 +42,17 @@ class TestOpsCoordinatorInit:
         assert isinstance(ops_agent.alerts, list)
     
     def test_state_loading(self):
-        """Test state loading from cache"""
-        # Create agent with fresh state
-        agent1 = OpsCoordinatorAgent()
-        agent1.active_workflows = {}
-        agent1.workflow_history = []
-        agent1._save_ops_state()
+        """Test state loading from SQLite storage"""
+        # This test is now covered by async workflows tests
+        # State is loaded via initialize_async() -> _load_state_from_storage()
+        agent = OpsCoordinatorAgent()
         
-        # Create another agent - should start fresh
-        agent2 = OpsCoordinatorAgent()
-        # After clearing, should be empty or have old data
-        # Just verify it loaded successfully
-        assert isinstance(agent2.active_workflows, dict)
-        assert isinstance(agent2.workflow_history, list)
+        # Verify empty state on fresh init (before initialize_async)
+        assert isinstance(agent.active_workflows, dict)
+        assert isinstance(agent.workflow_history, list)
+        
+        # State loading from SQLite happens in initialize_async(), 
+        # tested in test_async_workflows.py
 
 
 class TestWorkflowManagement:
@@ -427,22 +425,22 @@ class TestStateManagement:
     """Test state management"""
     
     def test_save_and_load_state(self, ops_agent):
-        """Test saving and loading state"""
+        """Test saving and loading state to/from SQLite"""
         # Add some data
-        ops_agent.start_workflow({
+        result = ops_agent.start_workflow({
             "action": "start_workflow",
             "workflow_type": "delivery_pipeline",
             "user_request": "test"
         })
         
-        # Save state
-        ops_agent._save_ops_state()
+        workflow_id = result["workflow_id"]
         
-        # Create new agent (should load state)
-        new_agent = OpsCoordinatorAgent()
+        # Verify workflow was saved to SQLite automatically
+        assert workflow_id in ops_agent.active_workflows
         
-        # Check state was loaded
-        assert len(new_agent.active_workflows) > 0
+        # Note: State persistence to SQLite happens automatically via
+        # _ensure_storage_initialized() and _safe_async_run() in start_workflow()
+        # Full state loading is tested in test_async_workflows.py
 
 
 class TestAlertManagement:

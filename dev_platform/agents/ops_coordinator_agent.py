@@ -71,9 +71,8 @@ class OpsCoordinatorAgent(BaseAgent):
         # Storage initialized flag
         self._storage_initialized = False
         
-        # Note: State loading now happens in initialize_async() via _load_state_from_storage()
-        # Legacy cache loading kept for backward compatibility if storage not initialized
-        self._load_ops_state()
+        # Note: State loading happens in initialize_async() via _load_state_from_storage()
+        # which loads from SQLite (single source of truth)
     
     async def initialize_async(self):
         """
@@ -215,60 +214,6 @@ class OpsCoordinatorAgent(BaseAgent):
         except Exception as e:
             logger.error(f"Error loading state from storage: {e}", exc_info=True)
             # Continue with empty state rather than crashing
-    
-    def _load_ops_state(self):
-        """Load Ops Coordinator state from cache (DEPRECATED - use _load_state_from_storage instead)"""
-        # Load active workflows
-        workflows = self.cache.cache_get(f"ops_active_workflows_{self.agent_id}")
-        if workflows:
-            self.active_workflows = workflows
-        
-        # Load workflow history
-        history = self.cache.cache_get(f"ops_workflow_history_{self.agent_id}")
-        if history:
-            self.workflow_history = history[-100:]  # Keep last 100
-        
-        # Load project snapshots
-        snapshots = self.cache.cache_get(f"ops_project_snapshots_{self.agent_id}")
-        if snapshots:
-            self.project_snapshots = {
-                k: ProjectProgressSnapshot(**v) for k, v in snapshots.items()
-            }
-        
-        # Load alerts
-        alerts_data = self.cache.cache_get(f"ops_alerts_{self.agent_id}")
-        if alerts_data:
-            self.alerts = [AlertNotification(**a) for a in alerts_data[-50:]]
-    
-    def _save_ops_state(self):
-        """Save Ops Coordinator state to cache (DEPRECATED - workflows now save directly to SQLite)"""
-        # Save active workflows
-        self.cache.cache_set(
-            f"ops_active_workflows_{self.agent_id}",
-            self.active_workflows,
-            expire=86400 * 7  # 7 days
-        )
-        
-        # Save workflow history
-        self.cache.cache_set(
-            f"ops_workflow_history_{self.agent_id}",
-            self.workflow_history[-100:],
-            expire=86400 * 30  # 30 days
-        )
-        
-        # Save project snapshots
-        self.cache.cache_set(
-            f"ops_project_snapshots_{self.agent_id}",
-            {k: v.model_dump() for k, v in self.project_snapshots.items()},
-            expire=86400 * 30
-        )
-        
-        # Save alerts
-        self.cache.cache_set(
-            f"ops_alerts_{self.agent_id}",
-            [a.model_dump() for a in self.alerts[-50:]],
-            expire=86400 * 7
-        )
     
     def execute(self, request: Dict) -> Dict:
         """
