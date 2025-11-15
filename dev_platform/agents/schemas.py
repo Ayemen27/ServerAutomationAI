@@ -7,12 +7,24 @@ from enum import Enum
 from pydantic import BaseModel, Field, field_validator
 
 
+class TaskComplexity(str, Enum):
+    """Task complexity level"""
+    TRIVIAL = "trivial"
+    SIMPLE = "simple"
+    MODERATE = "moderate"
+    COMPLEX = "complex"
+    VERY_COMPLEX = "very_complex"
+
+
 class Task(BaseModel):
     """Schema for a single task in the plan"""
     id: int = Field(..., ge=1, description="Task ID (must be >= 1)")
     title: str = Field(..., min_length=1, description="Task title")
     description: str = Field(..., min_length=1, description="Task description")
     dependencies: List[int] = Field(default_factory=list, description="List of task IDs this task depends on")
+    estimated_hours: Optional[float] = Field(None, ge=0, description="Estimated hours to complete")
+    complexity: Optional[TaskComplexity] = Field(TaskComplexity.MODERATE, description="Task complexity level")
+    agent_type: Optional[str] = Field(None, description="Agent responsible for this task (planner, executor, qa)")
     
     @field_validator('dependencies')
     @classmethod
@@ -37,6 +49,64 @@ class Plan(BaseModel):
     technologies: List[str] = Field(default_factory=list, description="Technologies to use")
     tasks: List[Task] = Field(..., description="List of tasks to execute")
     structure: ProjectStructure = Field(default_factory=ProjectStructure, description="Project structure")
+    next_steps: List[str] = Field(default_factory=list, description="Immediate next actions")
+    
+    @field_validator('tasks')
+    @classmethod
+    def validate_task_order(cls, v):
+        """Validate task IDs are sequential and dependencies are valid"""
+        if not v:
+            raise ValueError("Plan must have at least one task")
+        
+        # Check for duplicate IDs
+        task_ids = [task.id for task in v]
+        if len(task_ids) != len(set(task_ids)):
+            raise ValueError("Duplicate task IDs found")
+        
+        # Check dependencies reference existing tasks
+        for task in v:
+            for dep_id in task.dependencies:
+                if dep_id not in task_ids:
+                    raise ValueError(f"Task {task.id} depends on non-existent task {dep_id}")
+        
+        return v
+    
+    @field_validator('project_type')
+    @classmethod
+    def validate_project_type(cls, v):
+        """Normalize project type"""
+        valid_types = ['web', 'api', 'cli', 'script', 'data', 'mobile', 'desktop', 'other']
+        if v.lower() not in valid_types:
+            return 'other'
+        return v.lower()
+
+
+class ResourceEstimate(BaseModel):
+    """Schema for resource estimation"""
+    total_estimated_hours: float = Field(..., ge=0, description="Total estimated hours for all tasks")
+    estimated_completion_days: float = Field(..., ge=0, description="Estimated days to completion (assuming 8h/day)")
+    complexity_breakdown: Dict[str, int] = Field(
+        default_factory=dict, 
+        description="Count of tasks by complexity level"
+    )
+    total_tasks: int = Field(..., ge=1, description="Total number of tasks")
+    critical_path_hours: Optional[float] = Field(None, ge=0, description="Hours for critical path (longest dependency chain)")
+    recommended_team_size: int = Field(1, ge=1, le=10, description="Recommended number of developers")
+
+
+class ProjectPlan(BaseModel):
+    """Enhanced schema for complete project planning (extends Plan)"""
+    understanding: str = Field(..., min_length=10, description="Summary of user's request")
+    project_name: str = Field(..., min_length=1, description="Name of the project")
+    project_type: str = Field(..., description="Type of project (web, api, cli, etc)")
+    description: str = Field(..., min_length=10, description="Detailed project description")
+    technologies: List[str] = Field(default_factory=list, description="Technologies to use")
+    tasks: List[Task] = Field(..., description="List of tasks to execute")
+    structure: ProjectStructure = Field(default_factory=ProjectStructure, description="Project structure")
+    resource_estimate: Optional[ResourceEstimate] = Field(None, description="Resource estimation")
+    risks: List[str] = Field(default_factory=list, description="Potential risks and challenges")
+    assumptions: List[str] = Field(default_factory=list, description="Project assumptions")
+    success_criteria: List[str] = Field(default_factory=list, description="Criteria for project success")
     next_steps: List[str] = Field(default_factory=list, description="Immediate next actions")
     
     @field_validator('tasks')

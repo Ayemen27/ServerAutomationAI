@@ -9,7 +9,14 @@ import logging
 from pydantic import ValidationError
 
 from .base_agent import BaseAgent
-from .schemas import Plan, Task, ProjectStructure
+from .schemas import (
+    Plan,
+    Task,
+    TaskComplexity,
+    ProjectStructure,
+    ResourceEstimate,
+    ProjectPlan
+)
 
 logger = logging.getLogger(__name__)
 
@@ -395,6 +402,126 @@ Respond with ONLY the corrected JSON object:"""
             "project_type": project_type,
             "complexity": "simple" if len(user_request.split()) < 20 else "complex"
         }
+    
+    # ========== Extended Planning Methods (Phase 3) ==========
+    
+    def estimate_resources(self, tasks: List[Task]) -> ResourceEstimate:
+        """
+        تقدير الموارد المطلوبة بناءً على المهام
+        
+        Args:
+            tasks: قائمة المهام
+        
+        Returns:
+            تقدير الموارد
+        """
+        # Calculate total hours
+        total_hours = sum(task.estimated_hours or 2.0 for task in tasks)
+        
+        # Complexity breakdown
+        complexity_breakdown = {}
+        for task in tasks:
+            complexity = task.complexity.value if task.complexity else 'moderate'
+            complexity_breakdown[complexity] = complexity_breakdown.get(complexity, 0) + 1
+        
+        # Calculate critical path (simplified - just longest dependency chain)
+        critical_path = self._calculate_critical_path(tasks)
+        
+        # Estimate completion days (8h/day)
+        completion_days = total_hours / 8.0
+        
+        # Recommend team size based on complexity
+        complex_count = complexity_breakdown.get('complex', 0) + complexity_breakdown.get('very_complex', 0)
+        team_size = min(1 + (complex_count // 3), 5)
+        
+        return ResourceEstimate(
+            total_estimated_hours=total_hours,
+            estimated_completion_days=completion_days,
+            complexity_breakdown=complexity_breakdown,
+            total_tasks=len(tasks),
+            critical_path_hours=critical_path,
+            recommended_team_size=team_size
+        )
+    
+    def _calculate_critical_path(self, tasks: List[Task]) -> float:
+        """Calculate critical path (longest dependency chain) in hours"""
+        task_map = {task.id: task for task in tasks}
+        
+        def get_path_hours(task_id: int, visited: set) -> float:
+            if task_id in visited:
+                return 0
+            
+            task = task_map.get(task_id)
+            if not task:
+                return 0
+            
+            visited.add(task_id)
+            task_hours = task.estimated_hours or 2.0
+            
+            if not task.dependencies:
+                return task_hours
+            
+            # Get max of dependency paths
+            dep_hours = max(
+                (get_path_hours(dep_id, visited.copy()) for dep_id in task.dependencies),
+                default=0
+            )
+            
+            return task_hours + dep_hours
+        
+        # Find max path across all tasks
+        return max(
+            (get_path_hours(task.id, set()) for task in tasks),
+            default=0
+        )
+    
+    def generate_project_structure(self, project_type: str, technologies: List[str]) -> ProjectStructure:
+        """
+        توليد هيكل الملفات والمجلدات بناءً على نوع المشروع
+        
+        Args:
+            project_type: نوع المشروع
+            technologies: التقنيات المستخدمة
+        
+        Returns:
+            هيكل المشروع
+        """
+        # Base files for all projects
+        files = ['README.md']
+        folders = []
+        
+        # Project type specific structure
+        if project_type == 'web':
+            files.extend(['index.html', 'styles.css', 'script.js'])
+            folders.extend(['assets', 'css', 'js'])
+        elif project_type == 'api':
+            files.extend(['main.py', 'requirements.txt', '.env.example'])
+            folders.extend(['api', 'models', 'tests'])
+        elif project_type == 'cli':
+            files.extend(['main.py', 'requirements.txt'])
+            folders.extend(['src', 'tests'])
+        
+        # Technology-specific additions
+        if 'python' in [t.lower() for t in technologies]:
+            if 'requirements.txt' not in files:
+                files.append('requirements.txt')
+            if 'tests' not in folders:
+                folders.append('tests')
+        
+        if any(t.lower() in ['javascript', 'nodejs', 'react', 'vue'] for t in technologies):
+            if 'package.json' not in files:
+                files.append('package.json')
+            if 'node_modules' not in folders:
+                folders.append('node_modules')
+        
+        if 'react' in [t.lower() for t in technologies]:
+            files.extend(['vite.config.js', 'index.html'])
+            folders.extend(['src', 'public', 'src/components'])
+        
+        return ProjectStructure(
+            files=list(set(files)),
+            folders=list(set(folders))
+        )
 
 
 # Global instance

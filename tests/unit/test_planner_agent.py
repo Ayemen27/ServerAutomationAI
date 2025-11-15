@@ -8,7 +8,14 @@ import json
 from unittest.mock import Mock, patch, MagicMock
 from pydantic import ValidationError
 
-from dev_platform.agents.schemas import Plan, Task
+from dev_platform.agents.schemas import (
+    Plan,
+    Task,
+    TaskComplexity,
+    ResourceEstimate,
+    ProjectStructure,
+    ProjectPlan
+)
 
 
 @pytest.fixture
@@ -293,11 +300,16 @@ class TestTaskValidation:
             id=1,
             title="Test Task",
             description="Task description",
-            dependencies=[]
+            dependencies=[],
+            estimated_hours=2.0,
+            complexity=TaskComplexity.SIMPLE,
+            agent_type="executor"
         )
         
         assert task.id == 1
         assert task.title == "Test Task"
+        assert task.estimated_hours == 2.0
+        assert task.complexity == TaskComplexity.SIMPLE
     
     def test_task_with_dependencies(self):
         """Test task with valid dependencies"""
@@ -305,7 +317,122 @@ class TestTaskValidation:
             id=2,
             title="Dependent Task",
             description="Depends on task 1",
-            dependencies=[1]
+            dependencies=[1],
+            estimated_hours=3.0,
+            complexity=TaskComplexity.MODERATE,
+            agent_type="executor"
         )
         
         assert task.dependencies == [1]
+        assert task.estimated_hours == 3.0
+    
+    def test_task_optional_fields(self):
+        """Test that task optional fields have defaults"""
+        task = Task(
+            id=1,
+            title="Simple Task",
+            description="Basic task",
+            dependencies=[],
+            estimated_hours=None,
+            complexity=TaskComplexity.MODERATE,
+            agent_type=None
+        )
+        
+        # Optional fields should have defaults
+        assert task.complexity == TaskComplexity.MODERATE  # default
+        assert task.agent_type is None  # default
+
+
+class TestResourceEstimation:
+    """Test resource estimation functionality"""
+    
+    def test_estimate_resources_basic(self, planner):
+        """Test basic resource estimation"""
+        tasks = [
+            Task(
+                id=1,
+                title="Task 1",
+                description="First task",
+                dependencies=[],
+                estimated_hours=4.0,
+                complexity=TaskComplexity.SIMPLE,
+                agent_type="executor"
+            ),
+            Task(
+                id=2,
+                title="Task 2",
+                description="Second task",
+                dependencies=[1],
+                estimated_hours=6.0,
+                complexity=TaskComplexity.MODERATE,
+                agent_type="executor"
+            )
+        ]
+        
+        estimate = planner.estimate_resources(tasks)
+        
+        assert estimate.total_estimated_hours == 10.0
+        assert estimate.total_tasks == 2
+        assert estimate.estimated_completion_days == 1.25  # 10 hours / 8 hours per day
+    
+    def test_estimate_resources_complexity_breakdown(self, planner):
+        """Test complexity breakdown in estimation"""
+        tasks = [
+            Task(id=1, title="T1", description="D1", dependencies=[], estimated_hours=2.0, complexity=TaskComplexity.SIMPLE, agent_type="executor"),
+            Task(id=2, title="T2", description="D2", dependencies=[], estimated_hours=2.0, complexity=TaskComplexity.SIMPLE, agent_type="executor"),
+            Task(id=3, title="T3", description="D3", dependencies=[], estimated_hours=2.0, complexity=TaskComplexity.COMPLEX, agent_type="executor"),
+        ]
+        
+        estimate = planner.estimate_resources(tasks)
+        
+        assert estimate.complexity_breakdown['simple'] == 2
+        assert estimate.complexity_breakdown['complex'] == 1
+    
+    def test_calculate_critical_path(self, planner):
+        """Test critical path calculation"""
+        tasks = [
+            Task(id=1, title="T1", description="D1", dependencies=[], estimated_hours=2.0, complexity=TaskComplexity.SIMPLE, agent_type="executor"),
+            Task(id=2, title="T2", description="D2", dependencies=[1], estimated_hours=3.0, complexity=TaskComplexity.MODERATE, agent_type="executor"),
+            Task(id=3, title="T3", description="D3", dependencies=[2], estimated_hours=4.0, complexity=TaskComplexity.MODERATE, agent_type="executor"),
+        ]
+        
+        critical_path = planner._calculate_critical_path(tasks)
+        
+        # Critical path: T1 (2h) -> T2 (3h) -> T3 (4h) = 9h
+        assert critical_path == 9.0
+
+
+class TestProjectStructure:
+    """Test project structure generation"""
+    
+    def test_generate_web_structure(self, planner):
+        """Test generating structure for web project"""
+        structure = planner.generate_project_structure('web', ['html', 'css', 'javascript'])
+        
+        assert 'README.md' in structure.files
+        assert 'index.html' in structure.files
+        assert 'assets' in structure.folders or 'css' in structure.folders
+    
+    def test_generate_api_structure(self, planner):
+        """Test generating structure for API project"""
+        structure = planner.generate_project_structure('api', ['python', 'fastapi'])
+        
+        assert 'README.md' in structure.files
+        assert 'main.py' in structure.files
+        assert 'requirements.txt' in structure.files
+        assert 'api' in structure.folders
+    
+    def test_generate_cli_structure(self, planner):
+        """Test generating structure for CLI project"""
+        structure = planner.generate_project_structure('cli', ['python'])
+        
+        assert 'README.md' in structure.files
+        assert 'main.py' in structure.files
+        assert 'src' in structure.folders or 'tests' in structure.folders
+    
+    def test_structure_includes_technology_files(self, planner):
+        """Test that technology-specific files are included"""
+        structure = planner.generate_project_structure('web', ['react'])
+        
+        assert 'package.json' in structure.files
+        assert any('src' in f for f in structure.folders)
