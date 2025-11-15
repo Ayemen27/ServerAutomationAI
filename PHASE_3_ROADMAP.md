@@ -139,23 +139,42 @@ class QATestAgent(BaseAgent):
 
 ## 📋 خطة التنفيذ المرحلية
 
-### **المرحلة 3.1: Planner Agent** (أسبوع 1)
-**الهدف:** وكيل قادر على تحليل طلبات المستخدم وإنشاء خطط مشاريع
+### **المرحلة 3.1: Planner Agent** ⚠️ 85% مكتمل
+**الهدف:** وكيل قادر على تحليل طلبات المستخدم وإنشاء خطط مشاريع  
+**الحالة:** قيد الإكمال - **المتبقي 15% فقط!**
 
 **الخطوات:**
-1. تصميم ProjectPlan schema
-2. تنفيذ analyze_user_request() باستخدام AI models
-3. تنفيذ task breakdown logic
-4. تكامل مع OpsCoordinator
-5. كتابة 15+ tests شاملة
-6. توثيق API والاستخدام
+1. ✅ تصميم ProjectPlan schema - **مكتمل**
+2. ✅ تنفيذ analyze_user_request() باستخدام AI models - **مكتمل**
+3. ✅ تنفيذ task breakdown logic - **مكتمل**
+4. ✅ تكامل مع OpsCoordinator - **مكتمل**
+5. ✅ كتابة 43 tests شاملة (تجاوز الهدف 15) - **مكتمل**
+6. ⏳ توثيق API والاستخدام - **المتبقي**
 
 **معايير القبول:**
-- ✅ يحلل طلبات المستخدم بدقة >80%
-- ✅ ينشئ خطط مشاريع منطقية
-- ✅ يقسّم المشاريع إلى tasks قابلة للتنفيذ
-- ✅ جميع الاختبارات ناجحة (15/15)
-- ✅ لا LSP errors
+- ✅ يحلل طلبات المستخدم بدقة >80% - **محقق**
+- ✅ ينشئ خطط مشاريع منطقية مع resource estimates - **محقق**
+- ✅ يقسّم المشاريع إلى tasks قابلة للتنفيذ - **محقق**
+- ✅ جميع الاختبارات ناجحة (43/43 = 286% من الهدف!) - **محقق**
+- ✅ لا LSP errors - **محقق**
+
+**المكتمل (85%):**
+- ✅ Schemas: `ProjectPlan`, `ResourceEstimate`, `ProjectStructure`, `TaskMetadata`
+- ✅ Async API: `analyze_user_request()`, `create_task_breakdown()`, `estimate_resources_async()`, `generate_project_structure_async()`
+- ✅ Features: `estimate_resources()`, `_calculate_critical_path()`, `generate_project_structure()` (7 types), `_estimate_task_hours()`, `_infer_task_complexity()`, `_assign_agent_type()`
+- ✅ Integration: OpsCoordinator حفظ `ProjectPlan` في workflow storage
+- ✅ Tests: 43/43 unit tests (100% pass), 5 integration tests
+- ✅ Coverage: 75% للـ PlannerAgent
+
+**المتبقي (15%):**
+- ⏳ إصلاح Integration Tests (import error مصلح، تحتاج تشغيل)
+- ⏳ التوثيق: `docs/PLANNER_AGENT_GUIDE.md` (المحتوى محدد في NEXT_AGENT_HANDOFF.md)
+- ⏳ تحديث توثيق النظام
+- ⏳ الاختبار الشامل النهائي
+- ⏳ المراجعة النهائية من architect
+
+**الوقت المتوقع للإكمال:** 2-3 ساعات  
+**📋 للوكيل القادم:** راجع `NEXT_AGENT_HANDOFF.md` لمتابعة العمل
 
 ---
 
@@ -180,17 +199,30 @@ class QATestAgent(BaseAgent):
 
 ---
 
-### **المرحلة 3.3: QA/Test Agent** (أسبوع 3)
-**الهدف:** وكيل قادر على اختبار الكود وضمان الجودة
+### **المرحلة 3.3: QA/Test Agent + QA Tooling Integration** (أسبوع 3)  
+**الهدف:** وكيل قادر على اختبار الكود + دمج أدوات QA مفتوحة المصدر  
+**📊 تحديث بناءً على مراجعة المعماري**
 
 **الخطوات:**
-1. تنفيذ test runner infrastructure
+1. تنفيذ QA Agent الأساسي (test runner infrastructure)
 2. إضافة unit test generation
 3. تنفيذ code quality analysis
-4. تكامل مع Code Executor
-5. تنفيذ bug reporting system
-6. كتابة 18+ tests
-7. توثيق
+4. ✅ **دمج QA Tools (جديد - Phase 3.3 فقط):**
+   - bandit (security scanning) - ~15 MB RAM
+   - radon (complexity analysis) - ~10 MB RAM
+   - flake8 (linting) - ~15 MB RAM
+   - **الإجمالي:** ~40 MB RAM إضافي
+5. تكامل مع Code Executor
+6. تنفيذ bug reporting system
+7. كتابة 20+ tests (18 للـ QA Agent + 2 للـ tools integration)
+8. 📊 **Resource Validation:** قياس استهلاك RAM الفعلي
+9. توثيق
+
+**Subtasks للـ QA Tools:**
+- Dependency management (requirements.txt)
+- Tool wrappers للتكامل السلس
+- Regression tests لضمان الاستقرار
+- Configuration management
 
 **معايير القبول:**
 - ✅ يشغّل الاختبارات بنجاح

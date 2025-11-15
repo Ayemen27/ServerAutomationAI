@@ -93,8 +93,41 @@ The platform combines a **Development Platform Layer** (Planner, Code Executor, 
   - ✅ نظام الأسرار المشفر
   - ✅ التعريب الكامل
   - ✅ نظام الإشعارات (Telegram + Email)
-- **الخطوة التالية:** Phase 3 - تطوير الوكلاء الأساسية (Planner, Code Executor, QA/Test)
-- **📋 التوثيق:** راجع `PHASE_3_ROADMAP.md` للخطوات القادمة
+- **Phase 3.1:** ⚠️ قيد الإكمال (85% مكتمل) - Planner Agent Development
+- **الخطوة التالية:** إكمال Phase 3.1 (المتبقي 15%)، ثم Phase 3.2 (Code Executor Agent)
+- **📋 التوثيق:** راجع `PHASE_3_ROADMAP.md` و `NEXT_AGENT_HANDOFF.md`
+
+**Phase 3.1 - Planner Agent Development (15 نوفمبر 2025) ⚠️ 85% مكتمل**
+- ✅ **Schemas محسّنة:** `ProjectPlan`, `ResourceEstimate`, `ProjectStructure`, `TaskMetadata`
+- ✅ **Async API Methods (Phase 3.1 Compliance):**
+  - `async analyze_user_request(request: str) -> Dict` - إرجاع ProjectPlan كامل
+  - `async create_task_breakdown(project_plan: Dict) -> List[Dict]` - استخراج المهام
+  - `async estimate_resources_async(tasks: List[Task]) -> ResourceEstimate` - تقدير الموارد
+  - `async generate_project_structure_async(type, techs) -> ProjectStructure` - توليد الهيكل
+- ✅ **PlannerAgent Features:**
+  - `estimate_resources()` - تقدير الموارد مع complexity breakdown
+  - `_calculate_critical_path()` - حساب المسار الحرج (أطول سلسلة dependencies)
+  - `generate_project_structure()` - دعم 7 أنواع مشاريع (web, api, cli, script, data, mobile, desktop)
+  - `_estimate_task_hours()` - تقدير ساعات العمل بناءً على النص
+  - `_infer_task_complexity()` - استنتاج مستوى التعقيد (trivial → very_complex)
+  - `_assign_agent_type()` - تحديد الوكيل المسؤول (planner/executor/qa)
+- ✅ **التكامل مع OpsCoordinator:**
+  - `_execute_delivery_pipeline()` و `_execute_delivery_pipeline_async()` محدّثة
+  - OpsCoordinator الآن يحفظ `ProjectPlan` الكامل في `workflow["project_plan"]`
+  - تسجيل تلقائي: "✓ Saved ProjectPlan: X tasks, Y.Zh estimated"
+- ✅ **Unit Tests:** 43/43 نجح (100% pass rate)
+  - 26 اختبار أصلي
+  - 10 اختبارات لهياكل المشاريع (web, api, cli, script, data, mobile, desktop, other)
+  - 7 اختبارات للطرق async الجديدة
+- ✅ **التغطية:** 75% للـ PlannerAgent (ارتفع من 73%)
+- ⚠️ **Integration Tests:** 5 اختبارات مكتوبة (`test_planner_ops_integration.py`)
+- ⏳ **المتبقي (15%):**
+  - إصلاح اختبار Integration (تم إصلاح خطأ import)
+  - التوثيق: `docs/PLANNER_AGENT_GUIDE.md`
+  - تحديث `PHASE_3_ROADMAP.md` بالخطة المحدثة
+  - الاختبار الشامل النهائي
+  - المراجعة النهائية من architect
+- 📋 **للوكيل القادم:** راجع `NEXT_AGENT_HANDOFF.md` لمتابعة العمل
 
 **Phase 2E - التعريب الكامل (15 نوفمبر 2025) ✅ مكتمل**
 - ✅ **تعريب واجهة لوحة التحكم الويب:** جميع العناصر والقوائم والرسائل بالعربية

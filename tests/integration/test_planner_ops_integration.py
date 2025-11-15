@@ -66,7 +66,7 @@ class TestPlannerOpsIntegration:
     @pytest.mark.asyncio
     async def test_delivery_pipeline_saves_project_plan(self, ops_coordinator):
         """Test that DELIVERY_PIPELINE workflow saves ProjectPlan to storage"""
-        from dev_platform.agents.schemas import AgentCommand, AgentCommandResult
+        from dev_platform.agents.schemas import AgentCommand, AgentResult
         
         # Create a workflow
         request = {
@@ -99,15 +99,26 @@ class TestPlannerOpsIntegration:
         }
         
         # Mock _dispatch_agent_command to return plan
-        def mock_dispatch(command: AgentCommand) -> AgentCommandResult:
+        def mock_dispatch(command: AgentCommand) -> AgentResult:
+            from datetime import datetime
             if command.agent_id == "planner":
-                return AgentCommandResult(
+                return AgentResult(
+                    agent_id="planner",
                     success=True,
                     result={"plan": plan},
-                    error=None
+                    error=None,
+                    duration=0.1,
+                    timestamp=datetime.now().isoformat()
                 )
             else:
-                return AgentCommandResult(success=True, result={}, error=None)
+                return AgentResult(
+                    agent_id=command.agent_id,
+                    success=True,
+                    result={},
+                    error=None,
+                    duration=0.1,
+                    timestamp=datetime.now().isoformat()
+                )
         
         with patch.object(ops_coordinator, '_dispatch_agent_command', side_effect=mock_dispatch):
             # Start workflow
