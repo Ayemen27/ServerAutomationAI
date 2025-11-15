@@ -558,3 +558,46 @@ class TestPersistentHistory:
         # Should fallback to in-memory history
         assert len(history) == 1
         assert history[0]["workflow_id"] == "test_123"
+
+
+class TestAsyncContextRegression:
+    """Test that sync methods work from async context (regression test)"""
+    
+    @pytest.mark.asyncio
+    async def test_sync_methods_from_async_context(self):
+        """
+        Regression test: Ensure sync workflow methods work when called from async context
+        
+        This tests the thread-based fallback in _safe_async_run() to ensure it properly
+        handles the case where there's a running event loop.
+        """
+        # Create agent in async context (event loop is running)
+        agent = OpsCoordinatorAgent(dry_run=True)
+        
+        # Test that sync methods don't crash with "cannot run event loop while another loop is running"
+        result = agent.start_workflow({
+            "action": "start_workflow",
+            "workflow_type": "delivery_pipeline",
+            "user_request": "test from async context",
+            "auto_execute": False
+        })
+        
+        assert result["success"] is True
+        assert "workflow_id" in result
+        workflow_id = result["workflow_id"]
+        
+        # Test other sync methods
+        status = agent.get_workflow_status(workflow_id)
+        assert status is not None
+        
+        # Test pause (if workflow supports it)
+        pause_result = agent.pause_workflow(workflow_id)
+        assert pause_result["success"] is True
+        
+        # Test resume
+        resume_result = agent.resume_workflow(workflow_id)
+        assert resume_result["success"] is True
+        
+        # Test cancel
+        cancel_result = agent.cancel_workflow(workflow_id)
+        assert cancel_result["success"] is True
