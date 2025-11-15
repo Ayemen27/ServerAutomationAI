@@ -201,6 +201,13 @@ async def dashboard(request: Request):
     })
 
 
+@app.get("/favicon.ico")
+async def favicon():
+    """Return empty favicon to prevent 404 errors"""
+    from fastapi.responses import Response
+    return Response(content=b'', media_type='image/x-icon')
+
+
 @app.get("/api/metrics/partial", response_class=HTMLResponse)
 async def metrics_partial(
     request: Request,
@@ -219,16 +226,9 @@ async def metrics_partial(
 async def start_workflow(
     request: WorkflowStartRequest,
     coordinator: Any = Depends(get_coordinator),
-    api_token: str = Header(None, alias="X-API-Token")
+    token: str = Depends(verify_token)
 ):
     """Start a new workflow"""
-    # Verify API token
-    secrets_mgr = get_secrets_manager()
-    valid_token = secrets_mgr.get("WEB_DASHBOARD_TOKEN")
-
-    if api_token != valid_token:
-        raise HTTPException(status_code=401, detail="Invalid API token")
-
     try:
         from dev_platform.agents.schemas import WorkflowType
 
