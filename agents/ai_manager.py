@@ -120,6 +120,8 @@ class AIManager:
                 self._handle_status_update(message)
             elif message.message_type == 'request':
                 self._handle_request(message)
+            elif message.message_type == 'action_taken':
+                self._handle_action_taken(message)
     
     def _handle_alert(self, message):
         self.system_health['total_alerts'] += 1
@@ -145,6 +147,49 @@ class AIManager:
         
         if request_type == 'system_status':
             self._send_system_status(message.sender)
+    
+    def _handle_action_taken(self, message):
+        action = message.content.get('action')
+        
+        if action == 'ip_blocked':
+            ip_address = message.content.get('ip_address')
+            username = message.content.get('username', 'غير معروف')
+            attempts = message.content.get('attempts')
+            timestamp_iso = message.content.get('timestamp')
+            location = message.content.get('location', 'غير معروف')
+            country_flag = message.content.get('country_flag', '🏴')
+            reason = message.content.get('reason', 'غير محدد')
+            
+            try:
+                from datetime import datetime
+                dt = datetime.fromisoformat(timestamp_iso)
+                formatted_time = dt.strftime('%Y/%m/%d - %I:%M:%S %p')
+            except:
+                formatted_time = timestamp_iso
+            
+            self.logger.info(
+                f"🛡️ تم حظر IP {ip_address} من قبل {message.sender} | المحاولات: {attempts}"
+            )
+            
+            alert_message = f"""🚨 تم حظر محاولة اختراق تلقائياً
+
+{country_flag} عنوان IP: {ip_address}
+
+📍 الموقع: {location}
+
+👤 المستخدم: {username}
+
+🔐 طريقة المحاولة: كلمة مرور
+
+🕐 التوقيت: {formatted_time}
+
+⚠️ عدد المحاولات: {attempts}
+
+✅ تم حظر IP من الوصول للسيرفر"""
+            
+            self.notifier.send_telegram(alert_message)
+            
+            self.logger.debug(f"تم إرسال تنبيه حظر IP {ip_address}")
     
     def _send_system_status(self, recipient: str):
         status = {

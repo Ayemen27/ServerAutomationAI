@@ -297,6 +297,10 @@ class NotificationSystem:
         """إرسال إشعار معلومات"""
         return self.send_notification(message, level='info')
     
+    def send_telegram(self, message: str) -> Dict[str, Any]:
+        """إرسال رسالة مباشرة عبر تيليجرام"""
+        return self._send_telegram(message)
+    
     def health_check(self, quick: bool = False) -> Dict[str, Any]:
         """فحص صحة قنوات الإشعارات
         

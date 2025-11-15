@@ -88,6 +88,9 @@ agents:
     monitored_ports: [22, 80, 443, 3306, 5432]
     max_failed_logins: 5
     suspicious_ips_file: "./configs/suspicious_ips.txt"
+    whitelist_ips_file: "./configs/whitelist_ips.txt"
+    auto_block_enabled: true  # تفعيل الحظر التلقائي
+    block_duration_minutes: 1440  # مدة الحظر (24 ساعة، 0 = دائم)
     
   database_manager:
     enabled: true
