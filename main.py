@@ -132,17 +132,21 @@ def print_banner():
 
 def print_usage():
     usage = """
-Usage: python main.py [command]
+Usage: python main.py [command] [options]
 
 Commands:
-  start     - Start the AI Multi-Agent System (default)
-  status    - Display status of all agents
+  start     - Start the AI Multi-Agent System (Infrastructure Agents)
+  status    - Display status of all infrastructure agents
+  dev       - Launch Developer Platform CLI/TUI (Phase 2A)
+  dev-simple- Launch simple CLI overview (non-interactive)
   help      - Show this help message
 
 Examples:
-  python main.py
-  python main.py start
-  python main.py status
+  python main.py                    # Start infrastructure agents
+  python main.py start              # Same as above
+  python main.py status             # Show agent status
+  python main.py dev                # Launch Developer Platform (interactive)
+  python main.py dev-simple         # Quick developer overview
     """
     print(usage)
 
@@ -151,6 +155,20 @@ def main():
     print_banner()
     
     command = sys.argv[1] if len(sys.argv) > 1 else 'start'
+    
+    if command == 'dev':
+        from dev_platform import run_cli
+        print("\n🚀 Launching Developer Platform CLI/TUI...\n")
+        print("Phase 2A: Developer UX Interface")
+        print("Press 'q' to quit, use number keys to select workflows\n")
+        run_cli()
+        return
+    
+    elif command == 'dev-simple':
+        from dev_platform import run_simple_cli
+        print("\n📊 Developer Platform Overview\n")
+        run_simple_cli()
+        return
     
     system = AIMultiAgentSystem()
     

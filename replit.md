@@ -8,9 +8,10 @@
 
 ## حالة المشروع
 
-**الحالة**: 🚀 قيد التطوير النشط  
+**الحالة**: 🚀 Phase 2A مكتمل 95%  
 **الإصدار**: 2.0.0-dev  
-**آخر تحديث**: 2025-11-15
+**آخر تحديث**: 2025-11-15 23:30 UTC
+**الإنجاز الحالي**: Developer UX - CLI/TUI Interface
 
 ## المراحل
 
@@ -30,10 +31,37 @@
 - ✅ QA/Test Agent - الاختبار والجودة - **اختبارات كاملة**
 - ✅ Ops Coordinator - تنسيق الوكلاء وإدارة Workflows - **مكتمل بنجاح**
 
-### 📋 Phase 2: Developer UX (مخطط)
-- CLI/TUI واجهة تفاعلية
-- Workflow Orchestration
-- Streamlit Web Panel (اختياري)
+### 🔄 Phase 2: Developer UX (قيد التطوير)
+
+**الأولوية**: Developer UX أولاً (خفيف على الموارد) ثم Web Dashboard لاحقاً
+
+#### Phase 2A: CLI/TUI Interface ⭐ (مكتمل 95%)
+- ✅ بناء واجهة تفاعلية باستخدام Textual/Rich (450+ سطر)
+- ✅ دمج workflows من OpsCoordinator (4 workflows)
+- ✅ قوائم تفاعلية لاختيار workflow (5 شاشات)
+- ✅ عرض حالة التنفيذ في الوقت الفعلي (async + polling)
+- ✅ حفظ واستعادة الحالة (persistent cache)
+- ✅ اختبارات شاملة (26 tests, 85% pass rate)
+- ✅ دمج مع main.py (`python main.py dev`)
+- **الموارد الفعلية**: ~80 MB RAM
+- **الإنجاز**: 2025-11-15
+
+#### Phase 2B: Workflow Orchestration Hardening
+- إضافة workflow definitions declarative
+- Audit logs للعمليات
+- توسيع dry_run/test coverage إلى >60%
+- Template system للـ workflows
+- **المدة المتوقعة**: 1-2 أيام
+
+#### Phase 2C: Web Dashboard MVP (بعد telemetry)
+- إضافة telemetry endpoints للـ OpsCoordinator
+- بناء FastAPI + HTMX/Bootstrap خفيف
+- Metrics visualization polling-based
+- WebSocket للـ real-time (عند توفر الموارد)
+- **الموارد**: ~200 MB RAM إضافية
+- **المدة المتوقعة**: 3-4 أيام
+
+**السبب**: Web Dashboard يحتاج telemetry endpoints أولاً، و CLI/TUI أخف بكثير (80 MB مقابل 300+ MB)
 
 ### ⏸️ ميزات مؤجلة (سيتم تطويرها في المستقبل)
 

@@ -140,29 +140,61 @@ python3 bridge_tool/cli.py pull logs
 10. ✅ Automated backups working
 11. ✅ System running 24/7 with auto-restart
 
-### Next Steps for Future Agents
-For future development and enhancements:
+### Next Steps - Phase 2: Developer UX (Staged Approach)
 
-1. **Enable Notifications** (Optional):
-   - Configure Telegram bot token in `configs/config.yaml`
-   - Configure email SMTP settings
-   - Redeploy using Bridge Tool
+**Context**: Resource-conscious staged development (3.8GB RAM limit, ~2.6GB used)
 
-2. **Add Web Dashboard** (Agent 2 Task):
-   - Flask/FastAPI web interface
-   - Real-time metrics visualization
-   - Agent control panel
+#### Phase 2A: CLI/TUI Interface (CURRENT PRIORITY) ⭐
+1. **Build Interactive CLI/TUI** using Textual/Rich (~80 MB RAM)
+   - Main menu for workflow selection
+   - Integration with OpsCoordinator's 4 workflows
+   - Real-time status visualization
+   - Persistent state management
+   - Acceptance criteria: Start command → Interactive menu → Run workflows → View results
+
+2. **Workflow Template System**
+   - Declarative workflow definitions
+   - User-customizable templates
+   - Template validation and testing
+
+3. **Testing & Documentation**
+   - Comprehensive CLI/TUI tests (>60% coverage)
+   - User guide and examples
+   - Integration tests with existing agents
+
+#### Phase 2B: Telemetry & Observability (AFTER 2A)
+1. **Add Telemetry Endpoints** to OpsCoordinator
+   - Metrics API endpoints (FastAPI)
+   - Event streaming support
+   - Historical data queries
+   - Prerequisite for web dashboard
+
+2. **Audit & Logging**
+   - Workflow execution logs
+   - Agent coordination audit trail
+   - Performance metrics tracking
+
+#### Phase 2C: Web Dashboard MVP (AFTER 2B)
+1. **Lightweight Web Interface** (~200 MB RAM)
+   - FastAPI + HTMX/Bootstrap (not heavy React)
+   - Polling-based metrics (WebSocket optional)
+   - Agent status overview
+   - Workflow execution history
    - Deploy using Bridge Tool
 
-3. **Enhance AI Capabilities**:
-   - Integrate OpenAI/Anthropic APIs
-   - Implement predictive analytics
-   - Add automated problem resolution
+#### Phase 2D: Enhanced Capabilities (OPTIONAL)
+1. **Enable Notifications**:
+   - Configure Telegram bot token in `configs/config.yaml`
+   - Configure email SMTP settings
+   - Slack integration, SMS (Twilio)
+   - Webhook support
 
-4. **Monitoring & Alerts**:
-   - Set up external monitoring (UptimeRobot, Pingdom)
-   - Configure alert thresholds
-   - Implement custom notification rules
+2. **Advanced AI Features**:
+   - Integrate OpenAI/Anthropic APIs
+   - Predictive analytics (if RAM permits)
+   - Automated problem resolution
+
+**Rationale**: CLI/TUI provides immediate developer value with minimal resources, while web dashboard requires telemetry infrastructure first. This staged approach prevents resource exhaustion and ensures stable incremental delivery.
 
 ### Production Deployment Checklist ✅
 - [x] Server access configured

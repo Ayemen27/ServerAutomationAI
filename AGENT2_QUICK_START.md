@@ -62,28 +62,54 @@ pip install -r requirements.txt
 - Agent Communication (queue-based messaging)
 - Automated Backups (configs, logs, database)
 
-### Your Mission (Agent 2)
+### Your Mission (Agent 2) - UPDATED PRIORITIES
 
-Based on `PROGRESS.md`, your priorities are:
+**Context**: Resource-conscious staged development (3.8GB RAM, ~2.6GB used)
 
-#### Priority 1: Web Dashboard 🎯
-- Build Flask/FastAPI web interface
-- Real-time metrics visualization
-- Agent control panel
-- Alert history viewer
-- System health dashboard
+#### ⭐ Phase 2A: CLI/TUI Interface (CURRENT PRIORITY)
+**Why first?** Lightweight (~80 MB), immediate value, uses existing agents
 
-#### Priority 2: Advanced AI Capabilities
-- Integrate OpenAI/Anthropic for intelligent analysis
-- Predictive failure detection using ML
-- Automated problem resolution
-- Natural language report generation
+**Tasks:**
+1. Build interactive CLI/TUI using Textual/Rich
+2. Integrate OpsCoordinator's 4 workflows:
+   - Delivery Pipeline (Plan → Execute → QA → Report)
+   - Regression (QA Failures → Reproduce → Feedback)
+   - Maintenance (Health Checks → Scans → Quality)
+   - Custom (User-defined)
+3. Real-time workflow execution status
+4. Persistent state management
+5. Comprehensive testing (>60% coverage)
 
-#### Priority 3: Enhanced Notifications
-- Slack integration
-- SMS notifications (Twilio)
-- Webhook support
-- Custom notification rules
+**Acceptance Criteria:**
+- ✅ `python main.py dev` launches interactive menu
+- ✅ Users can select and run workflows
+- ✅ Real-time progress visualization
+- ✅ State persists across sessions
+- ✅ All tests passing
+
+**Expected Duration**: 2-3 days  
+**Resource Impact**: +80 MB RAM
+
+#### Phase 2B: Telemetry & Observability (AFTER 2A)
+- Add telemetry endpoints to OpsCoordinator
+- Metrics API (FastAPI)
+- Audit logs for workflow execution
+- **Prerequisite for web dashboard**
+
+#### Phase 2C: Web Dashboard MVP (AFTER 2B)
+**Why later?** Needs telemetry infrastructure, heavier resources (~200 MB)
+
+- Lightweight FastAPI + HTMX/Bootstrap
+- Polling-based metrics (not heavy React)
+- Agent status overview
+- Workflow execution history
+
+#### Phase 2D: Enhanced Features (OPTIONAL)
+- Advanced AI Capabilities (OpenAI/Anthropic)
+- Enhanced Notifications (Slack, SMS, Webhooks)
+- Predictive analytics (if RAM permits)
+
+**Rationale**: CLI/TUI delivers immediate developer value with minimal resources. Web dashboard requires telemetry first to avoid rework. Staged approach prevents resource exhaustion.
 
 ## 🔧 Essential Commands
 
