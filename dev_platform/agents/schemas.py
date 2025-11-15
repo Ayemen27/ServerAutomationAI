@@ -187,10 +187,10 @@ class DefectRecord(BaseModel):
     severity: SeverityLevel = Field(..., description="Defect severity")
     title: str = Field(..., min_length=1, description="Short title")
     description: str = Field(..., description="Detailed description")
-    file_path: Optional[str] = Field(None, description="File where defect was found")
-    line_number: Optional[int] = Field(None, description="Line number")
-    suggested_fix: Optional[str] = Field(None, description="AI-suggested fix")
-    created_at: Optional[str] = Field(None, description="Creation timestamp")
+    file_path: Optional[str] = Field(default=None, description="File where defect was found")
+    line_number: Optional[int] = Field(default=None, description="Line number")
+    suggested_fix: Optional[str] = Field(default=None, description="AI-suggested fix")
+    created_at: Optional[str] = Field(default=None, description="Creation timestamp")
 
 
 class RunTestsRequest(BaseModel):
