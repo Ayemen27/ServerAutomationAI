@@ -18,8 +18,18 @@ from dev_platform.agents import get_ops_coordinator_agent
 from dev_platform.core.workflow_storage import WorkflowStorage
 from dev_platform.web.metrics_provider import get_metrics_provider
 from dev_platform.core.secrets_manager import get_secrets_manager
+# Import Pydantic models for request validation
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
+
+
+# Define Pydantic models for request validation
+class WorkflowStartRequest(BaseModel):
+    workflow_type: str = Field(..., description="Type of workflow to start (e.g., delivery_pipeline, regression, maintenance, custom)")
+    project_name: str = Field(..., description="Name of the project associated with the workflow")
+    user_request: str = Field(..., description="The user's request or prompt for the workflow")
+    parameters: Optional[Dict[str, Any]] = Field(None, description="Optional parameters for the workflow")
 
 
 def create_app():
@@ -29,9 +39,9 @@ def create_app():
         version="2.2.0",
         description="Lightweight web dashboard for monitoring multi-agent workflows"
     )
-    
+
     app.add_middleware(GZipMiddleware, minimum_size=1000)
-    
+
     return app
 
 
@@ -58,19 +68,19 @@ async def get_metrics():
 def _init_dashboard_token() -> str:
     """
     Initialize dashboard API token securely using SecretsManager.
-    
+
     Priority:
     1. Check environment variable DASHBOARD_API_TOKEN
     2. Check SecretsManager encrypted storage
     3. Generate new secure token and save to encrypted storage
-    
+
     Returns:
         str: The dashboard API token
     """
     secrets_mgr = get_secrets_manager()
-    
+
     token = secrets_mgr.get("DASHBOARD_API_TOKEN")
-    
+
     if not token:
         token = secrets.token_urlsafe(32)
         secrets_mgr.set("DASHBOARD_API_TOKEN", token, encrypt=True)
@@ -81,7 +91,7 @@ def _init_dashboard_token() -> str:
         )
     else:
         logger.info("DASHBOARD_API_TOKEN loaded from secrets manager")
-    
+
     return token
 
 
@@ -120,14 +130,14 @@ async def workflows_partial(
     """Workflows HTML fragment for HTMX polling (XSS-safe via Jinja2)"""
     active = await storage.get_active_workflows()
     history = await storage.get_workflow_history(limit=limit)
-    
+
     all_workflows = active + history
     all_workflows.sort(
-        key=lambda w: w.get('created_at', ''), 
+        key=lambda w: w.get('created_at', ''),
         reverse=True
     )
     workflows = all_workflows[:limit]
-    
+
     return templates.TemplateResponse(
         "partials/workflows.html",
         {"request": request, "workflows": workflows}
@@ -142,7 +152,7 @@ async def get_workflows(
     limit: int = 100
 ):
     """Get workflows from storage
-    
+
     By default, returns active workflows + recent history (combined).
     Can filter by status using ?status=completed|running|failed
     """
@@ -151,10 +161,10 @@ async def get_workflows(
     else:
         active = await storage.get_active_workflows()
         history = await storage.get_workflow_history(limit=limit)
-        
+
         all_workflows = active + history
         all_workflows.sort(
-            key=lambda w: w.get('created_at', ''), 
+            key=lambda w: w.get('created_at', ''),
             reverse=True
         )
         return all_workflows[:limit]
@@ -199,16 +209,67 @@ async def metrics_partial(
 ):
     """Metrics HTML fragment for HTMX polling (XSS-safe via Jinja2)"""
     metrics = await metrics_provider.get_system_metrics()
-    
+
     return templates.TemplateResponse(
         "partials/metrics.html",
         {"request": request, "metrics": metrics}
     )
 
+@app.post("/api/workflows/start")
+async def start_workflow(
+    request: WorkflowStartRequest,
+    coordinator: Any = Depends(get_coordinator),
+    api_token: str = Header(None, alias="X-API-Token")
+):
+    """Start a new workflow"""
+    # Verify API token
+    secrets_mgr = get_secrets_manager()
+    valid_token = secrets_mgr.get("WEB_DASHBOARD_TOKEN")
+
+    if api_token != valid_token:
+        raise HTTPException(status_code=401, detail="Invalid API token")
+
+    try:
+        from dev_platform.agents.schemas import WorkflowType
+
+        # Convert string to WorkflowType enum
+        workflow_type_map = {
+            "delivery_pipeline": WorkflowType.DELIVERY_PIPELINE,
+            "regression": WorkflowType.REGRESSION,
+            "maintenance": WorkflowType.MAINTENANCE,
+            "custom": WorkflowType.CUSTOM
+        }
+
+        workflow_type_enum = workflow_type_map.get(request.workflow_type)
+        if not workflow_type_enum:
+            raise HTTPException(status_code=400, detail="Invalid workflow type")
+
+        # Start workflow asynchronously
+        workflow_id = await coordinator.start_and_execute_workflow_async(
+            workflow_type=workflow_type_enum,
+            project_name=request.project_name,
+            user_request=request.user_request,
+            parameters=request.parameters,
+            auto_execute=True
+        )
+
+        logger.info(f"Started workflow {workflow_id} via web dashboard")
+
+        return {
+            "workflow_id": workflow_id,
+            "status": "started",
+            "message": "Workflow started successfully"
+        }
+
+    except Exception as e:
+        logger.error(f"Error starting workflow: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
 
 def start_server(host: str = "0.0.0.0", port: int = 5000):
     """Start the web dashboard server"""
-    uvicorn.run(app, host=host, port=port)
+    logger.info(f"Starting FastAPI server on {host}:{port}")
+    uvicorn.run(app, host=host, port=port, log_level="info")
 
 
 if __name__ == "__main__":
