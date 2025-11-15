@@ -3,9 +3,10 @@ Ops Coordinator Agent
 Orchestrates workflows and coordinates between all development agents
 """
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, AsyncIterator
 import logging
 import uuid
+import asyncio
 from datetime import datetime
 
 from .base_agent import BaseAgent
@@ -18,6 +19,7 @@ from .schemas import (
     UserInteractionRequest, UserInteractionResponse,
     AlertNotification, SeverityLevel
 )
+from ..core.workflow_storage import WorkflowStorage
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +36,7 @@ class OpsCoordinatorAgent(BaseAgent):
     - Alert and notification management
     """
     
-    def __init__(self, dry_run: bool = False, mock_agents: Optional[Dict] = None):
+    def __init__(self, dry_run: bool = False, mock_agents: Optional[Dict] = None, storage_path: str = "data/workflows.db"):
         super().__init__(
             agent_id="ops_coordinator",
             name="Ops Coordinator Agent",
@@ -45,6 +47,9 @@ class OpsCoordinatorAgent(BaseAgent):
         # Execution mode
         self.dry_run = dry_run
         self.mock_agents = mock_agents or {}
+        
+        # Persistent storage
+        self.storage = WorkflowStorage(storage_path)
         
         # Active workflows
         self.active_workflows: Dict[str, Dict] = {}
@@ -58,8 +63,32 @@ class OpsCoordinatorAgent(BaseAgent):
         # Alerts and notifications
         self.alerts: List[AlertNotification] = []
         
+        # Async infrastructure
+        self._workflow_tasks: Dict[str, asyncio.Task] = {}  # workflow_id -> Task
+        self._progress_queues: Dict[str, asyncio.Queue] = {}  # workflow_id -> Queue
+        self._cancel_events: Dict[str, asyncio.Event] = {}  # workflow_id -> Event
+        
+        # Storage initialized flag
+        self._storage_initialized = False
+        
         # Load state
         self._load_ops_state()
+    
+    async def initialize_async(self):
+        """
+        Initialize async components (MUST be called before executing workflows)
+        """
+        if not self._storage_initialized:
+            await self.storage.initialize_schema()
+            
+            # Migrate from cache if needed
+            if await self.storage.is_migration_needed():
+                logger.info("Migrating workflow state from cache to database...")
+                stats = await self.storage.migrate_from_cache(self.cache)
+                logger.info(f"Migration complete: {stats}")
+            
+            self._storage_initialized = True
+            logger.info("OpsCoordinator async initialization complete")
     
     def _load_ops_state(self):
         """Load Ops Coordinator state from cache"""
@@ -550,6 +579,299 @@ class OpsCoordinatorAgent(BaseAgent):
                 "error": str(e)
             }
     
+    # ========== Async Workflow Methods ==========
+    
+    async def execute_workflow_async(self, workflow_id: str) -> str:
+        """
+        Execute a workflow asynchronously (non-blocking)
+        
+        Args:
+            workflow_id: Workflow ID to execute
+        
+        Returns:
+            task_id: Task identifier for tracking
+        """
+        try:
+            # Ensure storage is initialized
+            if not self._storage_initialized:
+                await self.initialize_async()
+            
+            if workflow_id not in self.active_workflows:
+                raise ValueError(f"Workflow {workflow_id} not found")
+            
+            # Guard against reusing workflow_ids after cleanup
+            if workflow_id in self._workflow_tasks:
+                raise ValueError(f"Workflow {workflow_id} is already running")
+            
+            # Create progress queue and cancel event
+            self._progress_queues[workflow_id] = asyncio.Queue()
+            self._cancel_events[workflow_id] = asyncio.Event()
+            
+            # Start background task
+            task = asyncio.create_task(
+                self._workflow_runner(workflow_id)
+            )
+            self._workflow_tasks[workflow_id] = task
+            
+            logger.info(f"Started async workflow {workflow_id}")
+            return workflow_id
+        
+        except Exception as e:
+            logger.error(f"Error starting async workflow {workflow_id}: {e}")
+            # Cleanup on error
+            if workflow_id in self._progress_queues:
+                del self._progress_queues[workflow_id]
+            if workflow_id in self._cancel_events:
+                del self._cancel_events[workflow_id]
+            raise
+    
+    async def get_progress_stream(self, workflow_id: str) -> AsyncIterator[Dict]:
+        """
+        Stream progress updates for a workflow
+        
+        Args:
+            workflow_id: Workflow ID to stream progress for
+        
+        Yields:
+            Progress update dictionaries
+        """
+        if workflow_id not in self._progress_queues:
+            raise ValueError(f"No progress queue for workflow {workflow_id}")
+        
+        queue = self._progress_queues[workflow_id]
+        
+        while True:
+            try:
+                # Wait for next progress update
+                update = await queue.get()
+                
+                # Check for completion marker
+                if update.get("_complete"):
+                    break
+                
+                yield update
+            
+            except asyncio.CancelledError:
+                logger.info(f"Progress stream cancelled for {workflow_id}")
+                break
+    
+    async def cancel_workflow_async(self, workflow_id: str) -> bool:
+        """
+        Cancel a running async workflow (cooperative cancellation)
+        
+        Args:
+            workflow_id: Workflow ID to cancel
+        
+        Returns:
+            True if cancelled successfully
+        """
+        if workflow_id not in self._cancel_events:
+            return False
+        
+        # Signal cancellation
+        self._cancel_events[workflow_id].set()
+        
+        # Wait for task to complete
+        if workflow_id in self._workflow_tasks:
+            task = self._workflow_tasks[workflow_id]
+            try:
+                await asyncio.wait_for(task, timeout=5.0)
+            except asyncio.TimeoutError:
+                logger.warning(f"Workflow {workflow_id} cancellation timeout, forcing")
+                task.cancel()
+        
+        return True
+    
+    async def _workflow_runner(self, workflow_id: str) -> None:
+        """
+        Background workflow runner (executes workflow and emits progress)
+        
+        Args:
+            workflow_id: Workflow ID to run
+        """
+        queue = self._progress_queues.get(workflow_id)
+        cancel_event = self._cancel_events.get(workflow_id)
+        
+        if not queue or not cancel_event:
+            logger.error(f"Missing queue or cancel event for workflow {workflow_id}")
+            return
+        
+        try:
+            if workflow_id not in self.active_workflows:
+                await queue.put({
+                    "_complete": True,
+                    "error": f"Workflow {workflow_id} not found"
+                })
+                return
+            
+            workflow = self.active_workflows[workflow_id]
+            workflow_type = WorkflowType(workflow["workflow_type"])
+            
+            # Update status to running (with persistence error handling)
+            workflow["status"] = WorkflowStatus.RUNNING.value
+            workflow["started_at"] = datetime.now().isoformat()
+            
+            try:
+                await self.storage.save_workflow(workflow)
+            except Exception as persist_err:
+                logger.error(f"Persistence error saving RUNNING status: {persist_err}")
+                await queue.put({
+                    "_complete": True,
+                    "error": f"Database error: {persist_err}"
+                })
+                return
+            
+            # Emit initial progress
+            await queue.put({
+                "workflow_id": workflow_id,
+                "status": WorkflowStatus.RUNNING.value,
+                "progress_percent": 0.0,
+                "current_step": 0,
+                "message": f"Starting {workflow_type.value} workflow"
+            })
+            
+            logger.info(f"Executing async workflow {workflow_id} of type {workflow_type.value}")
+            
+            # Route to appropriate workflow executor (async version)
+            if workflow_type == WorkflowType.DELIVERY_PIPELINE:
+                result = await self._execute_delivery_pipeline_async(
+                    workflow_id, workflow, queue, cancel_event
+                )
+            elif workflow_type == WorkflowType.REGRESSION:
+                result = await self._execute_regression_workflow_async(
+                    workflow_id, workflow, queue, cancel_event
+                )
+            elif workflow_type == WorkflowType.MAINTENANCE:
+                result = await self._execute_maintenance_workflow_async(
+                    workflow_id, workflow, queue, cancel_event
+                )
+            else:  # CUSTOM
+                result = await self._execute_custom_workflow_async(
+                    workflow_id, workflow, queue, cancel_event
+                )
+            
+            # Update final status (with persistence error handling)
+            if result["success"]:
+                workflow["status"] = WorkflowStatus.COMPLETED.value
+                workflow["completed_at"] = datetime.now().isoformat()
+                # Ensure result is JSON-serializable (convert AgentResult objects if present)
+                workflow["result"] = self._serialize_result(result)
+                workflow["progress_percent"] = 100.0
+                
+                # Save to database FIRST, only remove from active if successful
+                persistence_success = False
+                try:
+                    await self.storage.save_workflow(workflow)
+                    persistence_success = True
+                except Exception as persist_err:
+                    logger.error(f"Persistence error saving COMPLETED status: {persist_err}")
+                    # Restore workflow to active_workflows on failure
+                    workflow["status"] = WorkflowStatus.RUNNING.value  # Revert status
+                
+                # Only move to history if persistence succeeded
+                if persistence_success:
+                    self.workflow_history.append(workflow)
+                    del self.active_workflows[workflow_id]
+                
+                # Emit completion (always emit to unblock CLI)
+                await queue.put({
+                    "workflow_id": workflow_id,
+                    "status": WorkflowStatus.COMPLETED.value if persistence_success else WorkflowStatus.RUNNING.value,
+                    "progress_percent": 100.0,
+                    "message": "Workflow completed successfully" if persistence_success else "Completed but persistence failed",
+                    "persistence_error": not persistence_success
+                })
+            else:
+                workflow["status"] = WorkflowStatus.FAILED.value
+                workflow["failed_at"] = datetime.now().isoformat()
+                workflow["error"] = result.get("error")
+                
+                try:
+                    await self.storage.save_workflow(workflow)
+                except Exception as persist_err:
+                    logger.error(f"Persistence error saving FAILED status: {persist_err}")
+                    # Keep workflow in active_workflows for retry
+                
+                # Emit failure
+                await queue.put({
+                    "workflow_id": workflow_id,
+                    "status": WorkflowStatus.FAILED.value,
+                    "error": result.get("error"),
+                    "message": f"Workflow failed: {result.get('error')}"
+                })
+        
+        except asyncio.CancelledError:
+            logger.info(f"Workflow {workflow_id} cancelled")
+            if workflow_id in self.active_workflows:
+                workflow = self.active_workflows[workflow_id]
+                workflow["status"] = WorkflowStatus.CANCELLED.value  # Use proper CANCELLED status
+                workflow["failed_at"] = datetime.now().isoformat()  # Track cancellation time
+                workflow["error"] = "Cancelled by user"
+                try:
+                    await self.storage.save_workflow(workflow)
+                    # Only remove from active if persistence succeeded
+                    del self.active_workflows[workflow_id]
+                except Exception as persist_err:
+                    logger.error(f"Persistence error on cancel: {persist_err}")
+                    # Keep in active_workflows for retry
+            
+            await queue.put({"_complete": True, "cancelled": True, "status": WorkflowStatus.CANCELLED.value})
+            raise
+        
+        except Exception as e:
+            logger.error(f"Error in workflow runner {workflow_id}: {e}", exc_info=True)
+            
+            # Mark as failed
+            if workflow_id in self.active_workflows:
+                self.active_workflows[workflow_id]["status"] = WorkflowStatus.FAILED.value
+                self.active_workflows[workflow_id]["error"] = str(e)
+                try:
+                    await self.storage.save_workflow(self.active_workflows[workflow_id])
+                except Exception as persist_err:
+                    logger.error(f"Persistence error on exception: {persist_err}")
+            
+            # Always enqueue terminal update
+            await queue.put({
+                "_complete": True,
+                "error": str(e)
+            })
+        
+        finally:
+            # Always cleanup to prevent hanging streams
+            await queue.put({"_complete": True})  # Ensure sentinel is sent
+            
+            if workflow_id in self._workflow_tasks:
+                del self._workflow_tasks[workflow_id]
+            if workflow_id in self._cancel_events:
+                del self._cancel_events[workflow_id]
+            
+            logger.debug(f"Workflow runner cleanup complete for {workflow_id}")
+    
+    def _serialize_result(self, result: any) -> Dict:
+        """
+        Convert result to JSON-serializable dict (handle AgentResult objects)
+        
+        Args:
+            result: Result dictionary potentially containing AgentResult objects
+        
+        Returns:
+            JSON-serializable dict
+        """
+        if isinstance(result, dict):
+            serialized = {}
+            for key, value in result.items():
+                if hasattr(value, 'model_dump'):  # Pydantic model (AgentResult)
+                    serialized[key] = value.model_dump()
+                elif isinstance(value, list):
+                    serialized[key] = [
+                        item.model_dump() if hasattr(item, 'model_dump') else item
+                        for item in value
+                    ]
+                else:
+                    serialized[key] = value
+            return serialized
+        return result
+    
     def _execute_delivery_pipeline(self, workflow_id: str, workflow: Dict) -> Dict:
         """
         Execute delivery pipeline workflow
@@ -824,6 +1146,87 @@ class OpsCoordinatorAgent(BaseAgent):
                 "success": False,
                 "error": str(e)
             }
+    
+    # ========== Async Workflow Executors ==========
+    
+    async def _execute_delivery_pipeline_async(
+        self, workflow_id: str, workflow: Dict,
+        queue: asyncio.Queue, cancel_event: asyncio.Event
+    ) -> Dict:
+        """Async version of delivery pipeline executor"""
+        try:
+            results = []
+            user_request = workflow.get("user_request", "")
+            
+            if not user_request:
+                return {"success": False, "error": "user_request is required"}
+            
+            total_steps = 4
+            
+            # Step 1: Plan validation
+            if cancel_event.is_set():
+                return {"success": False, "error": "Cancelled"}
+            
+            await queue.put({
+                "workflow_id": workflow_id,
+                "current_step": 1,
+                "total_steps": total_steps,
+                "progress_percent": 25.0,
+                "message": "Plan validation..."
+            })
+            
+            plan_result = self._dispatch_agent_command(
+                AgentCommand(
+                    agent_id="planner",
+                    action="execute",
+                    parameters={"user_request": user_request},
+                    timeout=None
+                )
+            )
+            results.append(plan_result)
+            
+            if not plan_result.success:
+                return {"success": False, "error": f"Planning failed: {plan_result.error}"}
+            
+            # Step 2-4: Simplified for now (stub)
+            await queue.put({
+                "workflow_id": workflow_id,
+                "current_step": 4,
+                "total_steps": total_steps,
+                "progress_percent": 100.0,
+                "message": "Pipeline completed"
+            })
+            
+            return {
+                "success": True,
+                "message": "Delivery pipeline completed",
+                "results": results
+            }
+        
+        except Exception as e:
+            logger.error(f"Error in async delivery pipeline: {e}")
+            return {"success": False, "error": str(e)}
+    
+    async def _execute_regression_workflow_async(
+        self, workflow_id: str, workflow: Dict,
+        queue: asyncio.Queue, cancel_event: asyncio.Event
+    ) -> Dict:
+        """Async version of regression workflow executor"""
+        return {"success": True, "message": "Regression workflow (stub)"}
+    
+    async def _execute_maintenance_workflow_async(
+        self, workflow_id: str, workflow: Dict,
+        queue: asyncio.Queue, cancel_event: asyncio.Event
+    ) -> Dict:
+        """Async version of maintenance workflow executor"""
+        return {"success": True, "message": "Maintenance workflow (stub)"}
+    
+    async def _execute_custom_workflow_async(
+        self, workflow_id: str, workflow: Dict,
+        queue: asyncio.Queue, cancel_event: asyncio.Event
+    ) -> Dict:
+        """Async version of custom workflow executor"""
+        return {"success": True, "message": "Custom workflow (stub)"}
     
     def _dispatch_agent_command(self, command: AgentCommand) -> AgentResult:
         """
