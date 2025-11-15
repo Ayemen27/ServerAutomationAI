@@ -3,12 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Multi-Agent Platform Dashboard</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <title>لوحة تحكم بالذكاء الاصطناعي</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
     <style>
         body {
             background-color: #f8f9fa;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
         }
         .metrics-grid {
             display: grid;
@@ -37,8 +38,8 @@
 <body>
     <nav class="navbar navbar-dark bg-dark">
         <div class="container-fluid">
-            <span class="navbar-brand mb-0 h1">AI Multi-Agent Platform - Dashboard</span>
-            <span class="navbar-text text-white-50">v2.2.0</span>
+            <span class="navbar-brand mb-0 h1">لوحة تحكم بالذكاء الاصطناعي</span>
+            <span class="navbar-text text-white-50">الإصدار 2.2.0</span>
         </div>
     </nav>
     
@@ -47,7 +48,7 @@
             <div class="col-md-12">
                 <div class="card mb-4">
                     <div class="card-header bg-primary text-white">
-                        <h5 class="mb-0">System Metrics</h5>
+                        <h5 class="mb-0">مقاييس النظام</h5>
                     </div>
                     <div class="card-body" 
                          id="metrics"
@@ -56,7 +57,7 @@
                          hx-headers='{"X-API-Token": "{{ api_token }}"}'>
                         <div class="text-center">
                             <div class="spinner-border text-primary" role="status">
-                                <span class="visually-hidden">Loading...</span>
+                                <span class="visually-hidden">جاري التحميل...</span>
                             </div>
                         </div>
                     </div>
@@ -68,7 +69,7 @@
             <div class="col-md-12">
                 <div class="card">
                     <div class="card-header bg-success text-white">
-                        <h5 class="mb-0">Recent Workflows</h5>
+                        <h5 class="mb-0">سير العمل الأخير</h5>
                     </div>
                     <div class="card-body" 
                          id="workflows"
@@ -77,7 +78,7 @@
                          hx-headers='{"X-API-Token": "{{ api_token }}"}'>
                         <div class="text-center">
                             <div class="spinner-border text-success" role="status">
-                                <span class="visually-hidden">Loading...</span>
+                                <span class="visually-hidden">جاري التحميل...</span>
                             </div>
                         </div>
                     </div>
@@ -87,7 +88,7 @@
     </div>
     
     <footer class="container mt-5 mb-3 text-center text-muted">
-        <small>AI Multi-Agent Development Platform | Auto-refresh: 10s</small>
+        <small>لوحة تحكم بالذكاء الاصطناعي | التحديث التلقائي: كل 10 ثوانٍ</small>
     </footer>
 </body>
 </html>

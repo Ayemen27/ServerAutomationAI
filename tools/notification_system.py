@@ -122,15 +122,15 @@ class NotificationSystem:
             
             if self._is_invalid_credential(bot_token, ['YOUR_TELEGRAM_BOT_TOKEN_HERE']):
                 self.logger.warning(
-                    "Telegram enabled but bot_token not configured or unresolved. "
-                    "Set TELEGRAM_BOT_TOKEN in SecretsManager. Disabling Telegram."
+                    "تم تفعيل تيليجرام ولكن bot_token غير مُعد أو غير محلول. "
+                    "قم بتعيين TELEGRAM_BOT_TOKEN في مدير الأسرار. جاري تعطيل تيليجرام."
                 )
                 self.telegram_config['enabled'] = False
             
             if self._is_invalid_credential(chat_id, ['YOUR_CHAT_ID_HERE']):
                 self.logger.warning(
-                    "Telegram enabled but chat_id not configured or unresolved. "
-                    "Set TELEGRAM_CHAT_ID in SecretsManager. Disabling Telegram."
+                    "تم تفعيل تيليجرام ولكن chat_id غير مُعد أو غير محلول. "
+                    "قم بتعيين TELEGRAM_CHAT_ID في مدير الأسرار. جاري تعطيل تيليجرام."
                 )
                 self.telegram_config['enabled'] = False
         
@@ -142,29 +142,29 @@ class NotificationSystem:
             
             if self._is_invalid_credential(smtp_server, []):
                 self.logger.warning(
-                    "Email enabled but SMTP server not configured or unresolved. "
-                    "Set EMAIL_HOST in SecretsManager. Disabling Email."
+                    "تم تفعيل البريد الإلكتروني ولكن خادم SMTP غير مُعد أو غير محلول. "
+                    "قم بتعيين EMAIL_HOST في مدير الأسرار. جاري تعطيل البريد الإلكتروني."
                 )
                 self.email_config['enabled'] = False
             
             if self._is_invalid_credential(sender_email, ['your-email@gmail.com']):
                 self.logger.warning(
-                    "Email enabled but sender email not configured or unresolved. "
-                    "Set SMTP_USER in SecretsManager. Disabling Email."
+                    "تم تفعيل البريد الإلكتروني ولكن البريد المرسل غير مُعد أو غير محلول. "
+                    "قم بتعيين SMTP_USER في مدير الأسرار. جاري تعطيل البريد الإلكتروني."
                 )
                 self.email_config['enabled'] = False
             
             if self._is_invalid_credential(sender_password, ['your-app-password']):
                 self.logger.warning(
-                    "Email enabled but sender password not configured or unresolved. "
-                    "Set SMTP_PASSWORD in SecretsManager. Disabling Email."
+                    "تم تفعيل البريد الإلكتروني ولكن كلمة مرور المرسل غير مُعدة أو غير محلولة. "
+                    "قم بتعيين SMTP_PASSWORD في مدير الأسرار. جاري تعطيل البريد الإلكتروني."
                 )
                 self.email_config['enabled'] = False
             
             if not recipient_emails or 'admin@example.com' in recipient_emails:
                 self.logger.warning(
-                    "Email enabled but recipients not configured properly. "
-                    "Set SUPPORT_EMAIL in SecretsManager. Disabling Email."
+                    "تم تفعيل البريد الإلكتروني ولكن المستلمون غير مُعدون بشكل صحيح. "
+                    "قم بتعيين SUPPORT_EMAIL في مدير الأسرار. جاري تعطيل البريد الإلكتروني."
                 )
                 self.email_config['enabled'] = False
     
@@ -186,10 +186,10 @@ class NotificationSystem:
         return results
     
     def _send_telegram(self, message: str) -> Dict[str, Any]:
-        """Send Telegram notification with retry logic"""
+        """إرسال إشعار تيليجرام مع منطق إعادة المحاولة"""
         if not self.telegram_config.get('enabled'):
-            self.logger.debug("Telegram notifications disabled")
-            return {'success': False, 'error': 'Telegram disabled'}
+            self.logger.debug("إشعارات تيليجرام معطلة")
+            return {'success': False, 'error': 'تيليجرام معطل'}
         
         bot_token = self.telegram_config.get('bot_token')
         chat_id = self.telegram_config.get('chat_id')
@@ -210,29 +210,29 @@ class NotificationSystem:
                 response = requests.post(url, json=payload, timeout=timeout)
                 
                 if response.status_code == 200:
-                    self.logger.info(f"Telegram notification sent successfully (attempt {attempt + 1})")
+                    self.logger.info(f"تم إرسال إشعار تيليجرام بنجاح (محاولة {attempt + 1})")
                     return {'success': True, 'response': response.json(), 'attempt': attempt + 1}
                 else:
                     last_error = f"HTTP {response.status_code}: {response.text}"
-                    self.logger.warning(f"Telegram API error (attempt {attempt + 1}): {last_error}")
+                    self.logger.warning(f"خطأ في API تيليجرام (محاولة {attempt + 1}): {last_error}")
                     
             except Exception as e:
                 last_error = str(e)
-                self.logger.warning(f"Telegram send failed (attempt {attempt + 1}): {e}")
+                self.logger.warning(f"فشل إرسال تيليجرام (محاولة {attempt + 1}): {e}")
             
             if attempt < retry_attempts - 1:
                 backoff_time = 2 ** attempt
-                self.logger.debug(f"Retrying in {backoff_time}s...")
+                self.logger.debug(f"إعادة المحاولة خلال {backoff_time} ثانية...")
                 time.sleep(backoff_time)
         
-        self.logger.error(f"Failed to send Telegram notification after {retry_attempts} attempts: {last_error}")
+        self.logger.error(f"فشل إرسال إشعار تيليجرام بعد {retry_attempts} محاولات: {last_error}")
         return {'success': False, 'error': last_error, 'attempts': retry_attempts}
     
     def _send_email(self, subject: str, body: str) -> Dict[str, Any]:
-        """Send email notification with retry logic"""
+        """إرسال إشعار بريد إلكتروني مع منطق إعادة المحاولة"""
         if not self.email_config.get('enabled'):
-            self.logger.debug("Email notifications disabled")
-            return {'success': False, 'error': 'Email disabled'}
+            self.logger.debug("إشعارات البريد الإلكتروني معطلة")
+            return {'success': False, 'error': 'البريد الإلكتروني معطل'}
         
         smtp_server = str(self.email_config.get('smtp_server', ''))
         smtp_port = self.email_config.get('smtp_port', 587)
@@ -244,7 +244,7 @@ class NotificationSystem:
         retry_attempts = self.email_config.get('retry_attempts', 3)
         
         if not smtp_server or not sender_email or not sender_password:
-            return {'success': False, 'error': 'Email configuration incomplete'}
+            return {'success': False, 'error': 'إعدادات البريد الإلكتروني غير مكتملة'}
         
         msg = MIMEMultipart()
         msg['From'] = sender_email
@@ -261,50 +261,50 @@ class NotificationSystem:
                     server.login(sender_email, sender_password)
                     server.send_message(msg)
                 
-                self.logger.info(f"Email sent to {len(recipient_emails)} recipients (attempt {attempt + 1})")
+                self.logger.info(f"تم إرسال البريد الإلكتروني إلى {len(recipient_emails)} مستلم (محاولة {attempt + 1})")
                 return {'success': True, 'recipients': len(recipient_emails), 'attempt': attempt + 1}
                 
             except Exception as e:
                 last_error = str(e)
-                self.logger.warning(f"Email send failed (attempt {attempt + 1}): {e}")
+                self.logger.warning(f"فشل إرسال البريد الإلكتروني (محاولة {attempt + 1}): {e}")
             
             if attempt < retry_attempts - 1:
                 backoff_time = 2 ** attempt
-                self.logger.debug(f"Retrying in {backoff_time}s...")
+                self.logger.debug(f"إعادة المحاولة خلال {backoff_time} ثانية...")
                 time.sleep(backoff_time)
         
-        self.logger.error(f"Failed to send email after {retry_attempts} attempts: {last_error}")
+        self.logger.error(f"فشل إرسال البريد الإلكتروني بعد {retry_attempts} محاولات: {last_error}")
         return {'success': False, 'error': last_error, 'attempts': retry_attempts}
     
     def send_alert(self, alert_type: str, message: str, details: Optional[str] = None) -> Dict[str, Any]:
-        """Send alert notification"""
-        alert_message = f"🚨 ALERT: {alert_type}\n\n{message}"
+        """إرسال إشعار تنبيه"""
+        alert_message = f"🚨 تنبيه: {alert_type}\n\n{message}"
         
         if details:
-            alert_message += f"\n\nDetails:\n{details}"
+            alert_message += f"\n\nالتفاصيل:\n{details}"
         
         return self.send_notification(alert_message, level='alert')
     
     def send_critical_alert(self, message: str, details: Optional[str] = None) -> Dict[str, Any]:
-        """Send critical alert"""
-        return self.send_alert('CRITICAL', message, details)
+        """إرسال تنبيه حرج"""
+        return self.send_alert('حرج', message, details)
     
     def send_warning_alert(self, message: str, details: Optional[str] = None) -> Dict[str, Any]:
-        """Send warning alert"""
-        return self.send_alert('WARNING', message, details)
+        """إرسال تحذير"""
+        return self.send_alert('تحذير', message, details)
     
     def send_info(self, message: str) -> Dict[str, Any]:
-        """Send info notification"""
+        """إرسال إشعار معلومات"""
         return self.send_notification(message, level='info')
     
     def health_check(self, quick: bool = False) -> Dict[str, Any]:
-        """Check health of notification channels
+        """فحص صحة قنوات الإشعارات
         
         Args:
-            quick: If True, use shorter timeouts (2s) to avoid blocking
+            quick: إذا كانت True، استخدام مهلات زمنية أقصر (2 ثانية) لتجنب التعليق
         
         Returns:
-            Dict with channel status and details
+            Dict مع حالة القنوات والتفاصيل
         """
         results = {
             'telegram': {'available': False, 'error': None},
@@ -329,11 +329,11 @@ class NotificationSystem:
                     results['telegram']['error'] = f"HTTP {response.status_code}"
                     
             except requests.Timeout:
-                results['telegram']['error'] = 'Timeout'
+                results['telegram']['error'] = 'انتهت المهلة'
             except Exception as e:
                 results['telegram']['error'] = str(e)
         else:
-            results['telegram']['error'] = 'Disabled'
+            results['telegram']['error'] = 'معطل'
         
         if self.email_config.get('enabled'):
             try:
@@ -341,7 +341,7 @@ class NotificationSystem:
                 smtp_port = self.email_config.get('smtp_port', 587)
                 
                 if not smtp_server:
-                    results['email']['error'] = 'SMTP server not configured'
+                    results['email']['error'] = 'خادم SMTP غير مُعد'
                     return results
                 
                 with smtplib.SMTP(smtp_server, smtp_port, timeout=check_timeout) as server:
@@ -357,25 +357,25 @@ class NotificationSystem:
             except Exception as e:
                 results['email']['error'] = str(e)
         else:
-            results['email']['error'] = 'Disabled'
+            results['email']['error'] = 'معطل'
         
         return results
     
     def dispatch(self, message: str, level: str = 'info', channels: Optional[List[str]] = None) -> Dict[str, Any]:
-        """Unified dispatch API for sending notifications
+        """واجهة موحدة لإرسال الإشعارات
         
         Args:
-            message: The message to send
-            level: Severity level (info, warning, alert, critical)
-            channels: List of channels to use (telegram, email) or None for all
+            message: الرسالة المراد إرسالها
+            level: مستوى الخطورة (info, warning, alert, critical)
+            channels: قائمة القنوات المراد استخدامها (telegram, email) أو None للكل
         
         Returns:
-            Dict with results for each channel
+            Dict مع النتائج لكل قناة
         """
         return self.send_notification(message, level=level, channels=channels)
 
 
 if __name__ == "__main__":
     notifier = NotificationSystem()
-    print("✓ Notification system initialized")
-    print("Note: Configure Telegram bot token and email settings in config.yaml to enable notifications")
+    print("✓ تم تهيئة نظام الإشعارات")
+    print("ملاحظة: قم بتكوين توكن بوت تيليجرام وإعدادات البريد الإلكتروني في config.yaml لتفعيل الإشعارات")

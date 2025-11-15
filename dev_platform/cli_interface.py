@@ -24,12 +24,12 @@ logger = logging.getLogger(__name__)
 
 
 class WorkflowScreen(Screen):
-    """Screen for selecting and running workflows"""
+    """شاشة اختيار وتشغيل سير العمل"""
     
     BINDINGS = [
-        Binding("q", "quit", "Quit"),
-        Binding("escape", "back", "Back to Menu"),
-        Binding("c", "cancel_workflow", "Cancel Workflow", show=False),
+        Binding("q", "quit", "خروج"),
+        Binding("escape", "back", "العودة للقائمة"),
+        Binding("c", "cancel_workflow", "إلغاء سير العمل", show=False),
     ]
     
     def __init__(self, workflow_type: WorkflowType, coordinator: OpsCoordinatorAgent):
@@ -43,11 +43,11 @@ class WorkflowScreen(Screen):
     def compose(self) -> ComposeResult:
         yield Header()
         yield Container(
-            Label(f"Workflow: {self.workflow_type.value}", id="workflow-title"),
+            Label(f"سير العمل: {self.workflow_type.value}", id="workflow-title"),
             Static(self._get_workflow_description(), id="workflow-description"),
             Horizontal(
-                Button("Start Workflow", id="start-workflow", variant="primary"),
-                Button("Cancel", id="cancel-workflow", variant="error", disabled=True),
+                Button("بدء التشغيل", id="start-workflow", variant="primary"),
+                Button("إلغاء", id="cancel-workflow", variant="error", disabled=True),
                 id="button-row"
             ),
             ProgressBar(id="progress-bar", total=100, show_eta=False),
@@ -58,14 +58,14 @@ class WorkflowScreen(Screen):
         yield Footer()
     
     def _get_workflow_description(self) -> str:
-        """Get workflow description"""
+        """الحصول على وصف سير العمل"""
         descriptions = {
-            WorkflowType.DELIVERY_PIPELINE: "Complete delivery pipeline: Plan → Execute → QA → Report",
-            WorkflowType.REGRESSION: "Regression testing: QA Failures → Reproduce → Feedback Loop",
-            WorkflowType.MAINTENANCE: "System maintenance: Health Checks → Dependency Scans → Quality Analysis",
-            WorkflowType.CUSTOM: "Custom workflow with user-defined commands"
+            WorkflowType.DELIVERY_PIPELINE: "خط التسليم الكامل: التخطيط ← التنفيذ ← ضمان الجودة ← التقرير",
+            WorkflowType.REGRESSION: "اختبار الانحدار: فشل ضمان الجودة ← إعادة الإنتاج ← حلقة التغذية الراجعة",
+            WorkflowType.MAINTENANCE: "صيانة النظام: فحوصات الصحة ← فحص التبعيات ← تحليل الجودة",
+            WorkflowType.CUSTOM: "سير عمل مخصص مع أوامر محددة من المستخدم"
         }
-        return descriptions.get(self.workflow_type, "Unknown workflow")
+        return descriptions.get(self.workflow_type, "سير عمل غير معروف")
     
     def on_button_pressed(self, event: Button.Pressed) -> None:
         """Handle button press"""
@@ -83,7 +83,7 @@ class WorkflowScreen(Screen):
             start_btn = self.query_one("#start-workflow", Button)
             cancel_btn = self.query_one("#cancel-workflow", Button)
             
-            status_widget.update("🚀 Initializing workflow...")
+            status_widget.update("🚀 جاري تهيئة سير العمل...")
             
             # Ensure coordinator is async-initialized
             await self.coordinator.initialize_async()
@@ -92,23 +92,23 @@ class WorkflowScreen(Screen):
             result = self.coordinator.start_workflow({
                 "action": "start_workflow",
                 "workflow_type": self.workflow_type.value,
-                "user_request": "CLI/TUI initiated workflow",
+                "user_request": "سير عمل بدأ من CLI/TUI",
                 "project_name": "cli_project",
                 "parameters": {},
                 "auto_execute": True
             })
             
             if not result.get("success"):
-                status_widget.update(f"❌ Error: {result.get('error', 'Unknown error')}")
+                status_widget.update(f"❌ خطأ: {result.get('error', 'خطأ غير معروف')}")
                 return
             
             self.workflow_id = result.get("workflow_id")
             
             if not self.workflow_id:
-                status_widget.update("❌ Error: Failed to get workflow ID")
+                status_widget.update("❌ خطأ: فشل الحصول على معرف سير العمل")
                 return
             
-            status_widget.update(f"🚀 Starting workflow {self.workflow_id}...")
+            status_widget.update(f"🚀 جاري بدء سير العمل {self.workflow_id}...")
             
             # Start async execution
             await self.coordinator.execute_workflow_async(self.workflow_id)
@@ -122,12 +122,12 @@ class WorkflowScreen(Screen):
             self._stream_worker = self.run_worker(self._stream_progress_updates())
         
         except Exception as e:
-            logger.error(f"Error starting workflow: {e}", exc_info=True)
+            logger.error(f"خطأ في بدء سير العمل: {e}", exc_info=True)
             status_widget = self.query_one("#workflow-status", Static)
-            status_widget.update(f"❌ Error: {str(e)}")
+            status_widget.update(f"❌ خطأ: {str(e)}")
     
     async def _stream_progress_updates(self) -> None:
-        """Stream real-time progress updates from workflow"""
+        """بث تحديثات التقدم في الوقت الفعلي من سير العمل"""
         try:
             if not self.workflow_id:
                 return
@@ -154,55 +154,55 @@ class WorkflowScreen(Screen):
                     status_text = update["status"]
                     
                     if status_text == WorkflowStatus.COMPLETED.value:
-                        status_widget.update(f"✅ Workflow completed successfully")
+                        status_widget.update(f"✅ اكتمل سير العمل بنجاح")
                         self._cleanup_after_completion()
                         break
                     elif status_text == WorkflowStatus.FAILED.value:
-                        error = update.get("error", "Unknown error")
-                        status_widget.update(f"❌ Workflow failed: {error}")
+                        error = update.get("error", "خطأ غير معروف")
+                        status_widget.update(f"❌ فشل سير العمل: {error}")
                         self._cleanup_after_completion()
                         break
                     elif status_text == WorkflowStatus.CANCELLED.value:
-                        status_widget.update(f"🚫 Workflow cancelled")
+                        status_widget.update(f"🚫 تم إلغاء سير العمل")
                         self._cleanup_after_completion()
                         break
                     elif status_text == WorkflowStatus.RUNNING.value:
-                        status_widget.update(f"🔄 Workflow running...")
+                        status_widget.update(f"🔄 سير العمل قيد التشغيل...")
         
         except asyncio.CancelledError:
-            logger.info("Progress stream cancelled")
+            logger.info("تم إلغاء بث التقدم")
         except Exception as e:
-            logger.error(f"Error streaming progress: {e}", exc_info=True)
+            logger.error(f"خطأ في بث التقدم: {e}", exc_info=True)
             status_widget = self.query_one("#workflow-status", Static)
-            status_widget.update(f"❌ Stream error: {str(e)}")
+            status_widget.update(f"❌ خطأ في البث: {str(e)}")
             self._cleanup_after_completion()
     
     async def _handle_cancel(self) -> None:
-        """Handle workflow cancellation"""
+        """معالجة إلغاء سير العمل"""
         try:
             if not self.workflow_id:
                 return
             
             status_widget = self.query_one("#workflow-status", Static)
-            status_widget.update("🚫 Cancelling workflow...")
+            status_widget.update("🚫 جاري إلغاء سير العمل...")
             
             # Cancel async workflow
             success = await self.coordinator.cancel_workflow_async(self.workflow_id)
             
             if success:
-                status_widget.update("🚫 Workflow cancelled")
+                status_widget.update("🚫 تم إلغاء سير العمل")
             else:
-                status_widget.update("⚠️ Failed to cancel workflow")
+                status_widget.update("⚠️ فشل إلغاء سير العمل")
             
             self._cleanup_after_completion()
         
         except Exception as e:
-            logger.error(f"Error cancelling workflow: {e}", exc_info=True)
+            logger.error(f"خطأ في إلغاء سير العمل: {e}", exc_info=True)
             status_widget = self.query_one("#workflow-status", Static)
-            status_widget.update(f"❌ Cancel error: {str(e)}")
+            status_widget.update(f"❌ خطأ في الإلغاء: {str(e)}")
     
     def _cleanup_after_completion(self) -> None:
-        """Cleanup UI state after workflow completion/failure/cancellation"""
+        """تنظيف حالة الواجهة بعد اكتمال/فشل/إلغاء سير العمل"""
         try:
             self._is_running = False
             start_btn = self.query_one("#start-workflow", Button)
@@ -210,21 +210,21 @@ class WorkflowScreen(Screen):
             start_btn.disabled = False
             cancel_btn.disabled = True
         except Exception as e:
-            logger.error(f"Error in cleanup: {e}")
+            logger.error(f"خطأ في التنظيف: {e}")
     
     def action_cancel_workflow(self) -> None:
-        """Action for cancel workflow binding (keyboard 'c')"""
+        """إجراء إلغاء سير العمل (مفتاح 'c')"""
         if self._is_running:
             self.run_worker(self._handle_cancel())
     
     def _format_workflow_steps(self, steps: list) -> str:
-        """Format workflow steps for display"""
+        """تنسيق خطوات سير العمل للعرض"""
         if not steps:
             return ""
         
-        output = "\n📋 Workflow Steps:\n\n"
+        output = "\n📋 خطوات سير العمل:\n\n"
         for i, step in enumerate(steps, 1):
-            title = step.get("title", f"Step {i}")
+            title = step.get("title", f"خطوة {i}")
             description = step.get("description", "")
             status = step.get("status", "pending")
             
@@ -242,21 +242,21 @@ class WorkflowScreen(Screen):
         return output
     
     def action_back(self) -> None:
-        """Go back to main menu"""
+        """العودة إلى القائمة الرئيسية"""
         self.app.pop_screen()
 
 
 class MainMenuScreen(Screen):
-    """Main menu screen for workflow selection"""
+    """شاشة القائمة الرئيسية لاختيار سير العمل"""
     
     BINDINGS = [
-        Binding("q", "quit", "Quit"),
-        Binding("1", "delivery", "Delivery Pipeline"),
-        Binding("2", "regression", "Regression Testing"),
-        Binding("3", "maintenance", "Maintenance"),
-        Binding("4", "custom", "Custom Workflow"),
-        Binding("s", "status", "View Status"),
-        Binding("h", "history", "View History"),
+        Binding("q", "quit", "خروج"),
+        Binding("1", "delivery", "خط التسليم"),
+        Binding("2", "regression", "اختبار الانحدار"),
+        Binding("3", "maintenance", "الصيانة"),
+        Binding("4", "custom", "سير عمل مخصص"),
+        Binding("s", "status", "عرض الحالة"),
+        Binding("h", "history", "عرض السجل"),
     ]
     
     def __init__(self, coordinator: OpsCoordinatorAgent):
@@ -266,52 +266,52 @@ class MainMenuScreen(Screen):
     def compose(self) -> ComposeResult:
         yield Header()
         yield Container(
-            Label("🤖 AI Multi-Agent Development Platform", id="app-title"),
-            Static("Phase 2A: Developer UX Interface\n", id="subtitle"),
+            Label("🤖 لوحة تحكم بالذكاء الاصطناعي", id="app-title"),
+            Static("المرحلة 2أ: واجهة المطور\n", id="subtitle"),
             ListView(
-                ListItem(Label("1️⃣  Delivery Pipeline - Plan → Execute → QA → Report")),
-                ListItem(Label("2️⃣  Regression Testing - QA Failures → Reproduce → Feedback")),
-                ListItem(Label("3️⃣  Maintenance - Health Checks → Scans → Quality")),
-                ListItem(Label("4️⃣  Custom Workflow - User-defined commands")),
-                ListItem(Label("📊 View Status - Check active workflows")),
-                ListItem(Label("📜 View History - See workflow history")),
+                ListItem(Label("1️⃣  خط التسليم - التخطيط ← التنفيذ ← ضمان الجودة ← التقرير")),
+                ListItem(Label("2️⃣  اختبار الانحدار - فشل ضمان الجودة ← إعادة الإنتاج ← التغذية الراجعة")),
+                ListItem(Label("3️⃣  الصيانة - فحوصات الصحة ← الفحوصات ← الجودة")),
+                ListItem(Label("4️⃣  سير عمل مخصص - أوامر محددة من المستخدم")),
+                ListItem(Label("📊 عرض الحالة - التحقق من سير العمل النشط")),
+                ListItem(Label("📜 عرض السجل - مشاهدة سجل سير العمل")),
             ),
-            Static("\nPress number key to select workflow, 's' for status, 'h' for history, 'q' to quit", id="help-text"),
+            Static("\nاضغط على رقم لاختيار سير العمل، 's' للحالة، 'h' للسجل، 'q' للخروج", id="help-text"),
             id="menu-container"
         )
         yield Footer()
     
     def action_delivery(self) -> None:
-        """Start Delivery Pipeline workflow"""
+        """بدء سير عمل خط التسليم"""
         self.app.push_screen(WorkflowScreen(WorkflowType.DELIVERY_PIPELINE, self.coordinator))
     
     def action_regression(self) -> None:
-        """Start Regression Testing workflow"""
+        """بدء سير عمل اختبار الانحدار"""
         self.app.push_screen(WorkflowScreen(WorkflowType.REGRESSION, self.coordinator))
     
     def action_maintenance(self) -> None:
-        """Start Maintenance workflow"""
+        """بدء سير عمل الصيانة"""
         self.app.push_screen(WorkflowScreen(WorkflowType.MAINTENANCE, self.coordinator))
     
     def action_custom(self) -> None:
-        """Start Custom workflow"""
+        """بدء سير عمل مخصص"""
         self.app.push_screen(WorkflowScreen(WorkflowType.CUSTOM, self.coordinator))
     
     def action_status(self) -> None:
-        """View workflow status"""
+        """عرض حالة سير العمل"""
         self.app.push_screen(StatusScreen(self.coordinator))
     
     def action_history(self) -> None:
-        """View workflow history"""
+        """عرض سجل سير العمل"""
         self.app.push_screen(HistoryScreen(self.coordinator))
 
 
 class StatusScreen(Screen):
-    """Screen for viewing active workflow status"""
+    """شاشة عرض حالة سير العمل النشط"""
     
     BINDINGS = [
-        Binding("escape", "back", "Back"),
-        Binding("r", "refresh", "Refresh"),
+        Binding("escape", "back", "العودة"),
+        Binding("r", "refresh", "تحديث"),
     ]
     
     def __init__(self, coordinator: OpsCoordinatorAgent):
@@ -321,26 +321,26 @@ class StatusScreen(Screen):
     def compose(self) -> ComposeResult:
         yield Header()
         yield Container(
-            Label("📊 Active Workflows Status", id="status-title"),
+            Label("📊 حالة سير العمل النشط", id="status-title"),
             Static(self._get_status_display(), id="status-content"),
-            Button("Refresh", id="refresh-btn"),
+            Button("تحديث", id="refresh-btn"),
             id="status-container"
         )
         yield Footer()
     
     def _get_status_display(self) -> str:
-        """Get formatted status display"""
+        """الحصول على عرض الحالة المنسق"""
         try:
             result = self.coordinator.execute({"action": "list_workflows"})
             workflows = result.get("active_workflows", [])
             
             if not workflows:
-                return "\n✨ No active workflows\n"
+                return "\n✨ لا يوجد سير عمل نشط\n"
             
-            output = f"\n🔄 Active Workflows ({len(workflows)}):\n\n"
+            output = f"\n🔄 سير العمل النشط ({len(workflows)}):\n\n"
             for wf in workflows:
-                wf_id = wf.get("workflow_id", "Unknown")
-                wf_type = wf.get("workflow_type", "Unknown")
+                wf_id = wf.get("workflow_id", "غير معروف")
+                wf_type = wf.get("workflow_type", "غير معروف")
                 status = wf.get("status", "unknown")
                 started_at = wf.get("started_at", "")
                 
@@ -351,15 +351,22 @@ class StatusScreen(Screen):
                     "paused": "⏸️"
                 }.get(status, "❓")
                 
+                status_ar = {
+                    "running": "قيد التشغيل",
+                    "completed": "مكتمل",
+                    "failed": "فشل",
+                    "paused": "متوقف مؤقتاً"
+                }.get(status, status)
+                
                 output += f"{status_icon} {wf_id[:8]}... - {wf_type}\n"
-                output += f"   Status: {status}\n"
-                output += f"   Started: {started_at}\n\n"
+                output += f"   الحالة: {status_ar}\n"
+                output += f"   البدء: {started_at}\n\n"
             
             return output
         
         except Exception as e:
-            logger.error(f"Error getting status: {e}", exc_info=True)
-            return f"\n❌ Error: {str(e)}\n"
+            logger.error(f"خطأ في الحصول على الحالة: {e}", exc_info=True)
+            return f"\n❌ خطأ: {str(e)}\n"
     
     def on_button_pressed(self, event: Button.Pressed) -> None:
         """Handle button press"""
@@ -367,20 +374,20 @@ class StatusScreen(Screen):
             self.action_refresh()
     
     def action_refresh(self) -> None:
-        """Refresh status display"""
+        """تحديث عرض الحالة"""
         content_widget = self.query_one("#status-content", Static)
         content_widget.update(self._get_status_display())
     
     def action_back(self) -> None:
-        """Go back to main menu"""
+        """العودة إلى القائمة الرئيسية"""
         self.app.pop_screen()
 
 
 class HistoryScreen(Screen):
-    """Screen for viewing workflow history"""
+    """شاشة عرض سجل سير العمل"""
     
     BINDINGS = [
-        Binding("escape", "back", "Back"),
+        Binding("escape", "back", "العودة"),
     ]
     
     def __init__(self, coordinator: OpsCoordinatorAgent):
@@ -390,14 +397,14 @@ class HistoryScreen(Screen):
     def compose(self) -> ComposeResult:
         yield Header()
         yield Container(
-            Label("📜 Workflow History", id="history-title"),
+            Label("📜 سجل سير العمل", id="history-title"),
             Static(self._get_history_display(), id="history-content"),
             id="history-container"
         )
         yield Footer()
     
     def _get_history_display(self) -> str:
-        """Get formatted history display with persistent state"""
+        """الحصول على عرض السجل المنسق مع الحالة المستمرة"""
         try:
             # Get history from coordinator's persistent cache
             history = self.coordinator.workflow_history
@@ -410,12 +417,12 @@ class HistoryScreen(Screen):
                 if cached_history:
                     history = cached_history
                 else:
-                    return "\n✨ No workflow history\n"
+                    return "\n✨ لا يوجد سجل سير عمل\n"
             
-            output = f"\n📜 Recent Workflows (Last {len(history)}):\n\n"
+            output = f"\n📜 سير العمل الأخير (آخر {len(history)}):\n\n"
             for wf in history[-10:]:  # Show last 10
-                wf_id = wf.get("workflow_id", "Unknown")
-                wf_type = wf.get("workflow_type", "Unknown")
+                wf_id = wf.get("workflow_id", "غير معروف")
+                wf_type = wf.get("workflow_type", "غير معروف")
                 status = wf.get("final_status", wf.get("status", "unknown"))
                 started_at = wf.get("started_at", "")
                 completed_at = wf.get("completed_at", "")
@@ -428,21 +435,29 @@ class HistoryScreen(Screen):
                     "pending": "⏳"
                 }.get(status, "❓")
                 
+                status_ar = {
+                    "completed": "مكتمل",
+                    "failed": "فشل",
+                    "cancelled": "ملغى",
+                    "running": "قيد التشغيل",
+                    "pending": "معلق"
+                }.get(status, status)
+                
                 output += f"{status_icon} {wf_id[:8]}... - {wf_type}\n"
-                output += f"   Status: {status}\n"
-                output += f"   Started: {started_at}\n"
+                output += f"   الحالة: {status_ar}\n"
+                output += f"   البدء: {started_at}\n"
                 if completed_at:
-                    output += f"   Completed: {completed_at}\n"
+                    output += f"   الاكتمال: {completed_at}\n"
                 output += "\n"
             
             return output
         
         except Exception as e:
-            logger.error(f"Error getting history: {e}", exc_info=True)
-            return f"\n❌ Error: {str(e)}\n"
+            logger.error(f"خطأ في الحصول على السجل: {e}", exc_info=True)
+            return f"\n❌ خطأ: {str(e)}\n"
     
     def action_back(self) -> None:
-        """Go back to main menu"""
+        """العودة إلى القائمة الرئيسية"""
         self.app.pop_screen()
 
 
@@ -499,7 +514,7 @@ class DeveloperCLI(App):
     """
     
     BINDINGS = [
-        Binding("q", "quit", "Quit", priority=True),
+        Binding("q", "quit", "خروج", priority=True),
     ]
     
     def __init__(self):
@@ -507,53 +522,53 @@ class DeveloperCLI(App):
         self.coordinator = OpsCoordinatorAgent()
     
     def on_mount(self) -> None:
-        """Initialize the app"""
-        self.title = "AI Multi-Agent Development Platform"
-        self.sub_title = "Phase 2A: Developer UX"
+        """تهيئة التطبيق"""
+        self.title = "لوحة تحكم بالذكاء الاصطناعي"
+        self.sub_title = "المرحلة 2أ: واجهة المطور"
         self.push_screen(MainMenuScreen(self.coordinator))
     
     async def action_quit(self) -> None:
-        """Quit the application"""
+        """الخروج من التطبيق"""
         self.exit()
 
 
 def run_cli():
-    """Run the CLI/TUI application"""
+    """تشغيل واجهة CLI/TUI"""
     app = DeveloperCLI()
     app.run()
 
 
 def run_simple_cli():
-    """Run simple Rich-based CLI (non-interactive)"""
+    """تشغيل واجهة Rich CLI البسيطة (غير تفاعلية)"""
     console = Console()
     coordinator = OpsCoordinatorAgent()
     
     console.print(Panel.fit(
-        "[bold cyan]AI Multi-Agent Development Platform[/bold cyan]\n"
-        "[dim]Phase 2A: Developer UX Interface[/dim]",
+        "[bold cyan]لوحة تحكم بالذكاء الاصطناعي[/bold cyan]\n"
+        "[dim]المرحلة 2أ: واجهة المطور[/dim]",
         border_style="cyan"
     ))
     
-    console.print("\n[bold]Available Workflows:[/bold]\n")
+    console.print("\n[bold]سير العمل المتاحة:[/bold]\n")
     
     workflows = [
-        ("1", "Delivery Pipeline", "Plan → Execute → QA → Report"),
-        ("2", "Regression Testing", "QA Failures → Reproduce → Feedback"),
-        ("3", "Maintenance", "Health Checks → Scans → Quality"),
-        ("4", "Custom Workflow", "User-defined commands"),
+        ("1", "خط التسليم", "التخطيط ← التنفيذ ← ضمان الجودة ← التقرير"),
+        ("2", "اختبار الانحدار", "فشل ضمان الجودة ← إعادة الإنتاج ← التغذية الراجعة"),
+        ("3", "الصيانة", "فحوصات الصحة ← الفحوصات ← الجودة"),
+        ("4", "سير عمل مخصص", "أوامر محددة من المستخدم"),
     ]
     
     table = Table(show_header=True, header_style="bold magenta")
     table.add_column("#", style="dim", width=3)
-    table.add_column("Workflow", style="cyan")
-    table.add_column("Description", style="dim")
+    table.add_column("سير العمل", style="cyan")
+    table.add_column("الوصف", style="dim")
     
     for num, name, desc in workflows:
         table.add_row(num, name, desc)
     
     console.print(table)
     
-    console.print("\n[bold]Active Workflows:[/bold]")
+    console.print("\n[bold]سير العمل النشط:[/bold]")
     result = coordinator.list_workflows()
     active = result.get("active_workflows", [])
     
@@ -561,9 +576,9 @@ def run_simple_cli():
         for wf in active:
             console.print(f"  • {wf.get('workflow_id')} - {wf.get('workflow_type')} - {wf.get('status')}")
     else:
-        console.print("  [dim]No active workflows[/dim]")
+        console.print("  [dim]لا يوجد سير عمل نشط[/dim]")
     
-    console.print("\n[bold]Recent History:[/bold]")
+    console.print("\n[bold]السجل الأخير:[/bold]")
     history = coordinator.workflow_history[-5:]
     
     if history:
@@ -571,7 +586,7 @@ def run_simple_cli():
             status_icon = "✅" if wf.get("final_status") == "completed" else "❌"
             console.print(f"  {status_icon} {wf.get('workflow_type')} - {wf.get('final_status')}")
     else:
-        console.print("  [dim]No workflow history[/dim]")
+        console.print("  [dim]لا يوجد سجل سير عمل[/dim]")
 
 
 if __name__ == "__main__":

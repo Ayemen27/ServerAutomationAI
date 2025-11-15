@@ -2,13 +2,13 @@
     {% for wf in workflows %}
     <div class="workflow-item">
         <span class="badge {% if wf.status == 'completed' %}bg-success{% elif wf.status == 'running' %}bg-primary{% elif wf.status == 'failed' %}bg-danger{% else %}bg-secondary{% endif %}">
-            {{ wf.status }}
+            {% if wf.status == 'completed' %}مكتمل{% elif wf.status == 'running' %}قيد التشغيل{% elif wf.status == 'failed' %}فشل{% elif wf.status == 'cancelled' %}ملغى{% else %}{{ wf.status }}{% endif %}
         </span>
         <strong>{{ wf.workflow_type }}</strong>
-        <small class="text-muted">{{ wf.get('project_name', 'N/A') }}</small>
+        <small class="text-muted">{{ wf.get('project_name', 'غير متوفر') }}</small>
         <small class="text-muted ms-auto">{{ wf.get('created_at', '')[:19] }}</small>
     </div>
     {% endfor %}
 {% else %}
-    <p class="text-center text-muted">No workflows yet</p>
+    <p class="text-center text-muted">لا توجد سير عمل حتى الآن</p>
 {% endif %}
