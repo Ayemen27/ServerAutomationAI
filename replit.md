@@ -35,23 +35,34 @@
 
 **الأولوية**: Developer UX أولاً (خفيف على الموارد) ثم Web Dashboard لاحقاً
 
-#### Phase 2A: CLI/TUI Interface ⭐ (مكتمل 95%)
-- ✅ بناء واجهة تفاعلية باستخدام Textual/Rich (450+ سطر)
+#### Phase 2A: CLI/TUI Interface ⭐ (مكتمل 70% - البنية الأساسية)
+- ✅ بناء واجهة تفاعلية باستخدام Textual/Rich (500+ سطر)
 - ✅ دمج workflows من OpsCoordinator (4 workflows)
 - ✅ قوائم تفاعلية لاختيار workflow (5 شاشات)
-- ✅ عرض حالة التنفيذ في الوقت الفعلي (async + polling)
-- ✅ حفظ واستعادة الحالة (persistent cache)
-- ✅ اختبارات شاملة (26 tests, 85% pass rate)
+- ❌ عرض حالة التنفيذ في الوقت الفعلي → **يحتاج Phase 2B**
+- ❌ حفظ واستعادة الحالة → **يحتاج Phase 2B**
+- ⚠️ اختبارات شاملة (26 tests, 85% pass rate) → **يحتاج إصلاح**
 - ✅ دمج مع main.py (`python main.py dev`)
 - **الموارد الفعلية**: ~80 MB RAM
 - **الإنجاز**: 2025-11-15
+- **المشاكل الجوهرية**: 3 (انظر PHASE_2B_REQUIREMENTS.md)
 
-#### Phase 2B: Workflow Orchestration Hardening
-- إضافة workflow definitions declarative
+#### Phase 2B: Workflow Orchestration Hardening ⭐⭐⭐ (أولوية عالية جداً)
+**الهدف**: إصلاح 3 مشاكل جوهرية من Phase 2A + تعزيز
+
+**المهام الحرجة** (يجب إكمالها):
+1. ❌ **Real-time Progress**: إعادة هندسة OpsCoordinator لـ async execution
+2. ❌ **Persistent State**: SQLite database layer للـ workflow history
+3. ❌ **No Blocking**: async/await patterns صحيحة
+
+**المهام الإضافية** (enhancement):
+- Declarative workflow definitions
 - Audit logs للعمليات
-- توسيع dry_run/test coverage إلى >60%
+- Test coverage >60%
 - Template system للـ workflows
-- **المدة المتوقعة**: 1-2 أيام
+
+**المدة المتوقعة**: 3-4 أيام  
+**التوثيق الكامل**: `PHASE_2B_REQUIREMENTS.md` (شرح مفصل جداً)
 
 #### Phase 2C: Web Dashboard MVP (بعد telemetry)
 - إضافة telemetry endpoints للـ OpsCoordinator

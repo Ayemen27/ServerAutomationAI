@@ -142,15 +142,37 @@ def _get_history_display(self) -> str:
 
 ---
 
-## 🐛 المشاكل المعروفة (Minor)
+## 🐛 المشاكل المعروفة (Critical - يجب إصلاحها في Phase 2B)
 
-### 1. 4 اختبارات فاشلة (False Positives)
-**السبب**: `str(Label)` يُرجع repr بدلاً من المحتوى  
-**التأثير**: منخفض - الاختبارات تعمل، فقط assertions خاطئة  
-**الإصلاح**: استخدام طريقة أخرى للوصول للمحتوى  
-**الأولوية**: منخفضة
+### 1. ❌ لا Real-time Progress Visualization
+**السبب**: `OpsCoordinator.execute()` synchronous - ينفذ كل شيء ويرجع فوراً  
+**التأثير**: عالي - المستخدم لا يرى progress أثناء التنفيذ  
+**الإصلاح**: إعادة هندسة OpsCoordinator لدعم async execution و background tasks  
+**الأولوية**: عالية جداً ⭐⭐⭐  
+**المرجع**: `PHASE_2B_REQUIREMENTS.md` - المشكلة #1
 
-### 2. LSP Type Hints (13 warnings)
+### 2. ❌ لا Persistent State Management
+**السبب**: CLI تقرأ من cache لكن لا تكتب إليه، history تختفي عند restart  
+**التأثير**: عالي - المستخدم يفقد كل التاريخ عند restart  
+**الإصلاح**: إضافة SQLite database layer للـ workflow history  
+**الأولوية**: عالية جداً ⭐⭐⭐  
+**المرجع**: `PHASE_2B_REQUIREMENTS.md` - المشكلة #2
+
+### 3. ❌ Synchronous Blocking في Workflows
+**السبب**: workflows تنفذ في thread لكن thread blocked حتى النهاية  
+**التأثير**: متوسط - workflows طويلة تبدو "معلقة"  
+**الإصلاح**: async/await patterns مع progress streaming  
+**الأولوية**: عالية ⭐⭐  
+**المرجع**: `PHASE_2B_REQUIREMENTS.md` - المشكلة #3
+
+### 4. ⚠️ 4 اختبارات فاشلة
+**السبب**: UI widgets لا تعرض النص بشكل صحيح في tests  
+**التأثير**: متوسط - 22/26 تنجح (85%)  
+**الإصلاح**: تصحيح widget rendering  
+**الأولوية**: متوسطة ⭐  
+**المرجع**: `tests/unit/test_cli_interface.py`
+
+### 5. ℹ️ LSP Type Hints (13 warnings)
 **السبب**: Textual methods ليست في type stubs  
 **التأثير**: لا شيء - الكود يعمل بنجاح  
 **الإصلاح**: تجاهل أو إضافة type: ignore  
@@ -195,9 +217,21 @@ Phase 2A اكتمل بنجاح مع جميع الميزات الأساسية:
 - ✅ دمج سلس مع النظام الموجود
 - ✅ موارد منخفضة (80 MB RAM)
 
-**الحالة**: جاهز للاستخدام الإنتاجي 🎉
+**الحالة**: البنية الأساسية مكتملة 70% ✅  
+**الحالة الإنتاجية**: غير جاهز - يحتاج Phase 2B لإصلاح 3 مشاكل جوهرية ⚠️
 
-**التوصية**: الانتقال إلى Phase 2B لتعزيز الميزات وزيادة التغطية.
+**التوصية القوية**: يجب إكمال Phase 2B قبل الإنتاج - المشاكل الثلاث الأولى critical.
+
+**ما يعمل الآن**:
+- ✅ UI/UX جميل وتفاعلي
+- ✅ Navigation بين الشاشات
+- ✅ اختيار workflows
+- ✅ عرض status وhistory
+
+**ما لا يعمل**:
+- ❌ Real-time progress (workflows تنتهي فوراً)
+- ❌ Persistent history (تختفي عند restart)
+- ❌ Async execution (blocking محتمل)
 
 ---
 
