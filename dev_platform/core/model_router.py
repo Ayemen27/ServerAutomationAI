@@ -199,7 +199,10 @@ class ModelRouter:
             
             # Extract response (type: ignore for litellm dynamic types)
             content = response.choices[0].message.content  # type: ignore
-            tokens_used = getattr(response.usage, 'total_tokens', 0) if hasattr(response, 'usage') else 0
+            
+            # Safely extract token usage
+            usage = getattr(response, 'usage', None)
+            tokens_used = getattr(usage, 'total_tokens', 0) if usage else 0
             
             # Log usage
             self.cache.log_model_usage(
