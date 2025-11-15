@@ -1,61 +1,137 @@
-# AI Multi-Agent Server Automation System
+# AI Multi-Agent Development Platform (Replit-like)
 
 ## نظرة عامة
 
-نظام ذكاء اصطناعي متعدد الوكلاء لإدارة السيرفرات بشكل تلقائي. يتكون من 6 وكلاء متخصصين يعملون معاً لمراقبة وإدارة وحماية البنية التحتية.
+منصة ذكاء اصطناعي متعدد الوكلاء قادرة على تطوير تطبيقات كاملة تلقائياً مثل Replit Agent. النظام يجمع بين:
+- **6 وكلاء للبنية التحتية** (مراقبة، أمان، نسخ احتياطي)
+- **4 وكلاء للتطوير** (تخطيط، تنفيذ، اختبار، تنسيق)
 
 ## حالة المشروع
 
-**الحالة**: ✅ نشط ويعمل  
-**الإصدار**: 1.0.0  
-**آخر تحديث**: 2025-11-14
+**الحالة**: 🚀 قيد التطوير النشط  
+**الإصدار**: 2.0.0-dev  
+**آخر تحديث**: 2025-11-15
+
+## المراحل
+
+### ✅ Phase 0: البنية التحتية الأساسية (مكتمل)
+- 6 وكلاء يعملون على السيرفر الإنتاجي 24/7
+- نظام مراقبة ونسخ احتياطي
+
+### 🔄 Phase 1: Core Agent Platform (قيد التنفيذ)
+- إدارة أسرار خفيفة (python-dotenv + Fernet)
+- Cache & State (SQLite + diskcache)
+- Model Router (LiteLLM - نماذج مجانية)
+- Execution Sandbox
+- 12 أداة أساسية
+
+### 📋 Phase 2: Developer UX (مخطط)
+- CLI/TUI واجهة تفاعلية
+- Workflow Orchestration
+- Streamlit Web Panel (اختياري)
+
+### ⏸️ ميزات مؤجلة (سيتم تطويرها في المستقبل)
+
+**تم تأجيلها لحين ترقية موارد السيرفر (RAM 8GB+):**
+- ❌ React Dashboard الكامل (يحتاج 300+ MB RAM)
+- ❌ TimescaleDB للـ Time-series (يحتاج 150+ MB RAM)
+- ❌ Prometheus Server (يحتاج 200+ MB RAM)
+- ❌ Predictive Analytics & ML Models (يحتاج 300+ MB RAM)
+- ❌ Advanced Intelligence Layer (يحتاج موارد إضافية)
+- ❌ Multi-tenant Support (يحتاج بنية أعقد)
+
+**البدائل المستخدمة حالياً (خفيفة ومجانية):**
+- ✅ Textual/Rich TUI بدلاً من React (80 MB فقط)
+- ✅ SQLite بدلاً من TimescaleDB (50 MB فقط)
+- ✅ Prometheus Textfile Exporter بدلاً من Server (40 MB فقط)
+- ✅ LiteLLM Router بسيط بدلاً من ML Orchestrator (180 MB فقط)
 
 ## الوكلاء النشطون
 
-### 1. AI Manager (المدير المركزي)
+### وكلاء البنية التحتية (Infrastructure Agents) ✅
+
+#### 1. AI Manager (المدير المركزي)
 - يدير ويراقب جميع الوكلاء الآخرين
 - يجمع التنبيهات ويتخذ القرارات على مستوى النظام
 - يوفر إعادة التشغيل التلقائي للوكلاء
 
-### 2. Performance Monitor (مراقبة الأداء)
+#### 2. Performance Monitor (مراقبة الأداء)
 - يراقب CPU, RAM, Disk, Network
 - تنبيهات تلقائية عند تجاوز الحدود
 - يحتفظ بسجل المقاييس (آخر 100 عينة)
 
-### 3. Log Analyzer (محلل السجلات)
+#### 3. Log Analyzer (محلل السجلات)
 - يحلل ملفات السجلات تلقائياً
 - يكتشف الأخطاء والتحذيرات والمشاكل الأمنية
 - يدعم أنماط متعددة قابلة للتخصيص
 
-### 4. Security Monitor (مراقب الأمان)
+#### 4. Security Monitor (مراقب الأمان)
 - يكتشف محاولات تسجيل الدخول الفاشلة
 - يراقب العمليات المشبوهة
 - يفحص أذونات الملفات
 
-### 5. Database Manager (مدير قواعد البيانات)
+#### 5. Database Manager (مدير قواعد البيانات)
 - يراقب صحة PostgreSQL و MongoDB
 - يتتبع الاتصالات وحجم قاعدة البيانات
 - يدعم التحسين التلقائي
 
-### 6. Backup & Recovery (النسخ الاحتياطي)
+#### 6. Backup & Recovery (النسخ الاحتياطي)
 - نسخ احتياطي تلقائي للبيانات والإعدادات
 - دعم الضغط
 - إدارة الاحتفاظ (30 يوم افتراضياً)
 
+### وكلاء التطوير (Development Agents) 🔄
+
+#### 7. Planner Agent (المخطط) - قيد التطوير
+- فهم طلبات المستخدم
+- تخطيط المشاريع والتطبيقات
+- تحليل المتطلبات وإنشاء خطة التنفيذ
+
+#### 8. Code Executor Agent (منفذ الكود) - مخطط
+- كتابة وتعديل الأكواد
+- تثبيت الحزم والمكتبات
+- تنفيذ الأوامر والسكريبتات
+
+#### 9. QA/Test Agent (الاختبار والجودة) - مخطط
+- اختبار التطبيقات تلقائياً
+- إصلاح الأخطاء
+- التحقق من الجودة
+
+#### 10. Ops Coordinator (منسق العمليات) - مخطط
+- تنسيق الوكلاء
+- إدارة Workflows
+- واجهة CLI/TUI
+
 ## البنية المعمارية
 
 ```
-AI Manager (Central Hub)
-    │
-    ├── Performance Monitor
-    ├── Log Analyzer  
-    ├── Security Monitor
-    ├── Database Manager
-    └── Backup & Recovery
+┌─────────────────────────────────────────────────────────┐
+│              DEVELOPMENT PLATFORM LAYER                 │
+│  (Planner → Code Executor → QA/Test → Ops Coord)      │
+└─────────────────────┬───────────────────────────────────┘
+                      │
+        ┌─────────────┴─────────────┐
+        │                           │
+┌───────▼────────┐          ┌──────▼────────┐
+│  Model Router  │          │  Tool Registry│
+│   (LiteLLM)    │          │  (12 tools)   │
+└───────┬────────┘          └──────┬────────┘
+        │                           │
+┌───────▼───────────────────────────▼────────┐
+│         CORE INFRASTRUCTURE LAYER          │
+│  - Secrets (dotenv+Fernet)                │
+│  - Cache/State (SQLite+diskcache)         │
+│  - Execution Sandbox                       │
+└────────────────┬───────────────────────────┘
+                 │
+┌────────────────▼────────────────┐
+│   MONITORING LAYER (6 Agents)  │
+│  AI Manager → 5 Infrastructure │
+└─────────────────────────────────┘
 
-Communication: Queue-based messaging
-Logging: Unified rotating logs
-Notifications: Telegram + Email
+الموارد: 3.8 GB RAM (مُحسّن للعمل بكفاءة)
+التكلفة: $0/شهر (100% مجاني)
+النماذج: Groq, Gemini, Mistral, HuggingFace (مجانية)
 ```
 
 ## التشغيل السريع
@@ -107,28 +183,70 @@ python main.py help
 
 ## المتطلبات
 
-- Python 3.9+
+### البنية التحتية (مثبتة ✅)
+- Python 3.12+
 - psutil, PyYAML, requests
-- psycopg2-binary (اختياري - PostgreSQL)
-- pymongo (اختياري - MongoDB)
+- psycopg2-binary (PostgreSQL)
+- pymongo (MongoDB - اختياري)
+- watchdog, colorama, tabulate
 
-## الخطوات التالية
+### Phase 1: Core Platform (قيد التثبيت 🔄)
+- python-dotenv (إدارة الأسرار)
+- cryptography (تشفير Fernet)
+- diskcache (Cache خفيف)
+- litellm (Model Router)
+- textual, rich (TUI)
+- tree-sitter (تحليل الكود)
 
-راجع `PROGRESS.md` للحصول على:
-- دليل التكوين الكامل
-- تفاصيل الميزات
-- خطط التوسع المستقبلية
-- معلومات الوكيل التالي
+## القدرات المستهدفة (Replit-like)
 
-## الملاحظات
+### ✅ متوفر حالياً
+- مراقبة وإدارة السيرفر 24/7
+- نسخ احتياطي تلقائي
+- كشف التهديدات الأمنية
 
-- النظام مصمم ليعمل على السيرفر الخاص بك
-- جميع الوكلاء يعملون بشكل مستقل
-- دعم التوسع السهل
-- معماري معياري قابل للتمديد
+### 🔄 قيد التطوير (Phase 1)
+- إنشاء مشاريع جديدة
+- كتابة وتعديل الأكواد
+- تثبيت Dependencies تلقائياً
+- تنفيذ الأوامر والأكواد
+- تحليل الأخطاء وإصلاحها
+
+### 📋 مخطط (Phase 2)
+- واجهة تفاعلية (CLI/TUI)
+- Workflow Orchestration
+- تقارير وإحصائيات
+
+## موارد السيرفر
+
+**السيرفر الإنتاجي:**
+- IP: 93.127.142.144
+- RAM: 3.8 GB
+- Storage: 63 GB
+- OS: Ubuntu 24.04 LTS
+- الحالة: ✅ نشط ومستقر
+
+**الاستخدام المتوقع بعد Phase 1:**
+- RAM: ~3.55 GB (93%)
+- Storage: ~25 GB
+- CPU: منخفض (<40%)
+
+## الوثائق
+
+- `PROGRESS.md` - حالة المشروع التفصيلية
+- `AI_INTELLIGENCE_ROADMAP.md` - الخطة الأصلية (محدثة)
+- `REPLIT_AGENT_COMPLETE_PLAN.md` - الرؤية الكاملة
+- `docs/SERVER_REQUIREMENTS.md` - متطلبات السيرفر
+
+## الملاحظات المهمة
+
+✅ **مجاني 100%** - جميع المكونات مفتوحة المصدر
+✅ **محسّن للموارد** - يعمل على 3.8 GB RAM فقط
+✅ **نماذج AI مجانية** - Groq, Gemini, Mistral, HuggingFace
+⚠️ **قيود الذاكرة** - بعض الميزات مؤجلة لحين ترقية RAM
 
 ---
 
-**مطور النظام**: Bootstrap Agent  
-**الترخيص**: AI Multi-Agent Server Automation System  
-**الدعم**: راجع README.md و PROGRESS.md
+**الوكيل الحالي**: Agent #7 (Planner Agent)  
+**آخر تحديث**: 2025-11-15  
+**الحالة**: قيد التطوير النشط
