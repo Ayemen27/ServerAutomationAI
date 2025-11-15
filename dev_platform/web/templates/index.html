@@ -8,21 +8,18 @@
     
     <link rel="stylesheet" href="/static/css/design-tokens.css">
     <link rel="stylesheet" href="/static/css/themes/dark.css">
+    <link rel="stylesheet" href="/static/css/responsive-breakpoints.css">
     
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
     <style>
+        /* Base styles - responsive definitions moved to responsive-breakpoints.css */
         body {
             background-color: var(--color-background-higher);
             font-family: var(--font-family-base);
         }
-        .metrics-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: var(--spacing-4);
-            margin-bottom: var(--spacing-4);
-        }
+        
         .metric {
             padding: var(--spacing-4);
             background: var(--color-background);
@@ -73,7 +70,7 @@
         </div>
     </nav>
     
-    <div class="container mt-4">
+    <div class="container-responsive mt-4">
         <!-- Navigation Tabs -->
         <ul class="nav nav-tabs mb-4" id="mainTabs" role="tablist">
             <li class="nav-item" role="presentation">
@@ -260,7 +257,7 @@
         </div>
     </div>
     
-    <footer class="container mt-5 mb-3 text-center text-muted">
+    <footer class="container-responsive mt-5 mb-3 text-center text-muted">
         <small>لوحة تحكم بالذكاء الاصطناعي | التحديث التلقائي: كل 10 ثوانٍ</small>
     </footer>
 

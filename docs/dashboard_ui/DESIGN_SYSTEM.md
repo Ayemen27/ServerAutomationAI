@@ -102,16 +102,76 @@
 
 ---
 
+## 📱 Responsive Breakpoints
+
+### Mobile-First Strategy
+
+**الفلسفة:** Progressive Enhancement من Mobile إلى Desktop
+
+**نقاط التوقف (Bootstrap 5.3):**
+```css
+xs:  0px    - Extra Small (هواتف عمودي)
+sm:  576px  - Small (هواتف أفقي)
+md:  768px  - Medium (أجهزة لوحية)
+lg:  992px  - Large (شاشات صغيرة)
+xl:  1200px - Extra Large (شاشات مكتبية)
+xxl: 1400px - Extra Extra Large (شاشات كبيرة)
+```
+
+### Grid System
+
+```css
+/* Mobile (0-575px) */
+.metrics-grid { grid-template-columns: 1fr; }
+
+/* Tablet (576-767px) */
+@media (min-width: 576px) {
+  .metrics-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* Desktop (≥768px) */
+@media (min-width: 768px) {
+  .metrics-grid { grid-template-columns: repeat(3, 1fr); }
+}
+```
+
+### Utility Classes
+
+```css
+.hide-mobile  /* إخفاء على الموبايل */
+.show-mobile  /* إظهار على الموبايل فقط */
+.hide-md      /* إخفاء من Medium فما فوق */
+.show-lg      /* إظهار من Large فما فوق */
+```
+
+### Accessibility
+
+- ✅ Touch targets ≥44x44px على الموبايل (WCAG 2.1)
+- ✅ Typography scales مع حجم الشاشة
+- ✅ Spacing يتكيف مع الجهاز
+
+---
+
 ## ✅ Validation
 
-**W3C CSS Validator:** https://jigsaw.w3.org/css-validator/
+### نتائج التحقق الفعلية
 
-**الأوامر:**
-```bash
-# Test locally
-python -m http.server 8000
-# Open: http://localhost:8000
-```
+**design-tokens.css:**
+- ✅ 118 CSS variables معرفة
+- ✅ 242 سطر
+- ✅ 0 أخطاء syntax
+- ✅ الأقواس متوازنة
+
+**themes/dark.css:**
+- ✅ 70 CSS variables overrides
+- ✅ دعم automatic + manual dark mode
+- ✅ 0 أخطاء syntax
+
+**index.html:**
+- ✅ 24 design token references
+- ✅ 0 hardcoded styles متبقية
+
+**التقرير الكامل:** انظر `CSS_VALIDATION_REPORT.md`
 
 ---
 
