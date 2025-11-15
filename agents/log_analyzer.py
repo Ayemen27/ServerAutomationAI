@@ -26,6 +26,10 @@ class LogAnalyzer:
         self.findings = []
         self.max_findings = 500
         
+        # Throttling/Debouncing: track last alert time per file+type
+        self.last_alert_time = {}  # key: (file, type) -> timestamp
+        self.alert_cooldown = 300  # 5 minutes cooldown per file+type
+        
         self.comm_system.register_agent(self.agent_name)
         self.logger.info("Log Analyzer initialized")
     
@@ -67,6 +71,9 @@ class LogAnalyzer:
             for root, dirs, files in os.walk(directory):
                 for file in files:
                     if file.endswith('.log'):
+                        # استبعاد notification_system.log لمنع الحلقة اللانهائية
+                        if file == 'notification_system.log':
+                            continue
                         file_path = os.path.join(root, file)
                         self._analyze_file(file_path)
         except Exception as e:
@@ -128,6 +135,20 @@ class LogAnalyzer:
         return severity_map.get(finding_type, 'info')
     
     def _send_alert(self, finding: Dict, severity: str):
+        # Debouncing: prevent repeated alerts for same file+type
+        alert_key = (finding['file'], finding['type'])
+        current_time = time.time()
+        
+        # Check if we've sent an alert for this file+type recently
+        if alert_key in self.last_alert_time:
+            time_since_last_alert = current_time - self.last_alert_time[alert_key]
+            if time_since_last_alert < self.alert_cooldown:
+                # Skip this alert - too soon after last one
+                return
+        
+        # Update last alert time
+        self.last_alert_time[alert_key] = current_time
+        
         self.comm_system.send_message(
             self.agent_name,
             'ai_manager',

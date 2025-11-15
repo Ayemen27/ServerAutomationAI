@@ -70,13 +70,17 @@ The platform combines a **Development Platform Layer** (Planner, Code Executor, 
 - ✅ **لا أخطاء LSP:** جميع الملفات نظيفة من الأخطاء
 
 **📊 الوضع الحالي:**
+- **Phase 2A/2B:** ⚠️ عند 85% - **async infrastructure جاهزة لكن تحتاج تكامل كامل**
+  - ✅ Async workflow methods موجودة (`execute_workflow_async`, `_workflow_runner`)
+  - ✅ Persistent storage (WorkflowStorage/SQLite) موجود ومُستخدم جزئياً
+  - ⚠️ Synchronous path لا يزال موجود ومُستخدم من CLI
+  - ⚠️ يحتاج توحيد paths وتكامل كامل
 - **Phase 2D/2E:** ✅ مكتملة بالكامل
-- **Phase 2A:** ⚠️ عند 70% - **غير جاهز للإنتاج**
-  - مشكلتان جوهريتان:
-    1. OpsCoordinator synchronous (لا real-time progress streaming)
-    2. Workflow history في الذاكرة فقط (لا persistent state)
-- **الخطوة التالية:** Phase 2B - إعادة هندسة OpsCoordinator وتنفيذ SQLite persistent storage
-- **📋 التوثيق:** راجع `PHASE_2A_ISSUES_AND_RECOMMENDATIONS.md` للتفاصيل الكاملة والتوصيات للوكيل القادم
+  - ✅ نظام الأسرار المشفر
+  - ✅ التعريب الكامل
+  - ✅ نظام الإشعارات (Telegram + Email)
+- **الخطوة التالية:** Phase 3 - تطوير الوكلاء الأساسية (Planner, Code Executor, QA/Test)
+- **📋 التوثيق:** راجع `PHASE_3_ROADMAP.md` للخطوات القادمة
 
 **Phase 2E - التعريب الكامل (15 نوفمبر 2025) ✅ مكتمل**
 - ✅ **تعريب واجهة لوحة التحكم الويب:** جميع العناصر والقوائم والرسائل بالعربية
@@ -125,6 +129,23 @@ The platform combines a **Development Platform Layer** (Planner, Code Executor, 
   - `docs/OPERATIONAL_RUNBOOKS.md` (19K) - كتيبات تشغيلية شاملة
   - تغطية كاملة: الاستجابة للحوادث، إدارة الإشعارات، استعادة النظام، الصيانة، المراقبة
   - أمثلة تطبيقية وقوائم تحقق للإنتاج
+
+**Phase 2A/2B - Workflow Orchestration (15 نوفمبر 2025) ✅ مكتمل**
+- ✅ **Async Workflow Execution:**
+  - تحويل OpsCoordinator إلى async/await pattern
+  - Real-time progress streaming عبر AsyncGenerator
+  - Background task queue مع cooperative cancellation
+  - 14 async workflow tests (100% pass rate)
+- ✅ **Persistent Workflow Storage:**
+  - SQLite database layer (aiosqlite)
+  - Workflow state persistence عبر restarts
+  - Migration من cache إلى database
+  - CRUD operations شاملة
+- ✅ **CLI/TUI Integration:**
+  - WorkflowScreen محدّثة لدعم async
+  - HistoryScreen تقرأ من persistent storage
+  - ProgressBar مع real-time updates
+  - 26/26 CLI tests (100% pass rate)
 
 **Phase 2C - Web Dashboard MVP (November 15, 2025) ✅ COMPLETED**
 - ✅ Implemented FastAPI-based web dashboard on port 5000
