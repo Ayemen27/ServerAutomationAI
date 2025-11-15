@@ -111,3 +111,69 @@ def invalid_plan_json():
 def malformed_json():
     """Malformed JSON for testing parsing errors"""
     return '{"understanding": "Test" "tasks": [invalid}}'
+
+
+@pytest.fixture
+def mock_secrets_manager():
+    """Mock SecretsManager for testing"""
+    from unittest.mock import MagicMock
+    
+    mock = MagicMock()
+    mock.validate_model_keys.return_value = {
+        "groq": True,
+        "gemini": True,
+        "mistral": True
+    }
+    mock.get.side_effect = lambda key, default=None: {
+        "GROQ_API_KEY": "test-groq-key",
+        "GEMINI_API_KEY": "test-gemini-key",
+        "MISTRAL_API_KEY": "test-mistral-key"
+    }.get(key, default)
+    
+    return mock
+
+
+@pytest.fixture
+def mock_cache_manager():
+    """Mock CacheManager for testing with in-memory state - fresh per test"""
+    from unittest.mock import MagicMock
+    
+    mock = MagicMock()
+    # In-memory cache storage - fresh dict per test invocation
+    cache_store = {}
+    
+    def cache_get(key, default=None):
+        return cache_store.get(key, default)
+    
+    def cache_set(key, value, expire=None):
+        cache_store[key] = value
+        # Store expiry info for testing
+        if expire:
+            cache_store[f"{key}_ttl"] = expire
+    
+    def cache_delete(key):
+        cache_store.pop(key, None)
+        cache_store.pop(f"{key}_ttl", None)
+    
+    mock.cache_get.side_effect = cache_get
+    mock.cache_set.side_effect = cache_set
+    mock.cache_delete.side_effect = cache_delete
+    mock._cache_store = cache_store  # For inspection
+    
+    return mock
+
+
+@pytest.fixture
+def mock_litellm_completion():
+    """Mock LiteLLM completion response"""
+    from unittest.mock import MagicMock
+    
+    def create_response(content="Test response", model="groq/llama-3.3-70b-versatile"):
+        response = MagicMock()
+        response.choices = [MagicMock()]
+        response.choices[0].message.content = content
+        response.model = model
+        response.usage.total_tokens = 100
+        return response
+    
+    return create_response
