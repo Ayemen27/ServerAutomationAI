@@ -8,10 +8,11 @@
 
 ## حالة المشروع
 
-**الحالة**: 🎉 Phase 2B مكتمل 100% (Workflow Orchestration)  
-**الإصدار**: 2.1.0-dev  
-**آخر تحديث**: 2025-11-15  
-**الإنجاز الحالي**: Async Workflow Execution + Persistent State
+**الحالة**: ✅ Phase 2B مكتمل | ⚙️ جاهز لـ Phase 2C  
+**الإصدار**: 2.2.0-dev  
+**آخر تحديث**: 2025-11-15 (تحديث مساء)  
+**الإنجاز الحالي**: CLI/TUI + Async Workflows + Persistent State  
+**الاختبارات**: 167/167 unit tests (100%) | Integration tests معطلة مؤقتاً
 
 ## المراحل
 
@@ -35,17 +36,18 @@
 
 **الأولوية**: Developer UX أولاً (خفيف على الموارد) ثم Web Dashboard لاحقاً
 
-#### Phase 2A: CLI/TUI Interface ⭐ (مكتمل 70% - البنية الأساسية)
-- ✅ بناء واجهة تفاعلية باستخدام Textual/Rich (500+ سطر)
+#### Phase 2A: CLI/TUI Interface ⭐ (مكتمل 100%) ✅
+- ✅ بناء واجهة تفاعلية باستخدام Textual/Rich (580+ سطر)
 - ✅ دمج workflows من OpsCoordinator (4 workflows)
 - ✅ قوائم تفاعلية لاختيار workflow (5 شاشات)
-- ❌ عرض حالة التنفيذ في الوقت الفعلي → **يحتاج Phase 2B**
-- ❌ حفظ واستعادة الحالة → **يحتاج Phase 2B**
-- ⚠️ اختبارات شاملة (26 tests, 85% pass rate) → **يحتاج إصلاح**
+- ✅ عرض حالة التنفيذ في الوقت الفعلي - **تم في Phase 2B**
+- ✅ حفظ واستعادة الحالة - **تم في Phase 2B**
+- ✅ اختبارات شاملة (26 tests, 100% pass rate)
 - ✅ دمج مع main.py (`python main.py dev`)
+- ✅ إصلاح جميع LSP diagnostics
 - **الموارد الفعلية**: ~80 MB RAM
 - **الإنجاز**: 2025-11-15
-- **المشاكل الجوهرية**: 3 (انظر PHASE_2B_REQUIREMENTS.md)
+- **التحديثات الأخيرة**: إصلاح LSP errors, workflow_id null check
 
 #### Phase 2B: Workflow Orchestration Hardening ⭐⭐⭐ (مكتمل 100%) ✅
 **الهدف**: إصلاح 3 مشاكل جوهرية من Phase 2A + تعزيز
@@ -65,23 +67,51 @@
    - Cancel button في CLI
 
 **الاختبارات**:
-- ✅ 26/26 CLI tests (100% pass rate)
-- ✅ 14/14 async workflow tests (100% pass rate)
-- ✅ Coverage: CLI 46%, AsyncWorkflows 42%
+- ✅ 167/167 unit tests (100% pass rate)
+  - 26/26 CLI tests ✅
+  - 14/14 async workflow tests ✅
+  - 27/27 Code Executor tests ✅
+  - 30/30 QA Test Agent tests ✅
+  - 29/29 Ops Coordinator tests ✅
+  - 41+ other tests ✅
+- ⚠️ Integration tests معطلة مؤقتاً (تحتاج refactoring لـ ModelRouter API الجديد)
+- ✅ Coverage: 54% overall (CLI 46%, AsyncWorkflows 42%, QA 86%, CodeExecutor 95%)
 - ✅ لا LSP diagnostics
 
 **المدة الفعلية**: 1 يوم  
 **التوثيق الكامل**: `PHASE_2B_REQUIREMENTS.md`  
 **الإنجاز**: 2025-11-15
 
-#### Phase 2C: Web Dashboard MVP (بعد telemetry)
-- إضافة telemetry endpoints للـ OpsCoordinator
-- بناء FastAPI + HTMX/Bootstrap خفيف
-- Metrics visualization polling-based
-- WebSocket للـ real-time (عند توفر الموارد)
-- **الموارد**: ~200 MB RAM إضافية
-- **المدة المتوقعة**: 3-4 أيام
+#### Phase 2C: Web Dashboard MVP 🔜 (الخطوة التالية)
+**الحالة**: جاهز للبدء
 
+**المتطلبات الأساسية** (مكتملة):
+- ✅ CLI/TUI Interface جاهز
+- ✅ Async Workflows تعمل بنجاح
+- ✅ Persistent State في SQLite
+- ✅ 4 Workflow Executors جاهزة
+
+**الخطة**:
+1. **إضافة Telemetry Endpoints** (~1 يوم)
+   - FastAPI endpoints للـ metrics (/api/metrics, /api/workflows, /api/status)
+   - Health check endpoint
+   - Workflow history API
+   - Agent status API
+
+2. **بناء Web Dashboard خفيف** (~2 أيام)
+   - FastAPI + HTMX/Bootstrap (بدلاً من React الثقيل)
+   - صفحة رئيسية مع metrics overview
+   - صفحة workflows مع history
+   - صفحة agent status
+   - Polling-based updates (كل 5 ثواني)
+
+3. **Integration & Testing** (~1 يوم)
+   - اختبارات API endpoints
+   - اختبارات UI
+   - تحسين الأداء
+
+**الموارد المتوقعة**: ~200 MB RAM إضافية  
+**المدة المتوقعة**: 3-4 أيام  
 **السبب**: Web Dashboard يحتاج telemetry endpoints أولاً، و CLI/TUI أخف بكثير (80 MB مقابل 300+ MB)
 
 ### ⏸️ ميزات مؤجلة (سيتم تطويرها في المستقبل)
