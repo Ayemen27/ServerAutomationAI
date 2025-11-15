@@ -142,6 +142,11 @@
 - اختيار عائلات الخطوط المناسبة للعربية
 - تحديد نظام الظلال والحدود (مستوحى من Replit)
 
+**المعايير المطبقة:**
+- WCAG 2.1 AA §1.1.4 (Distinguishable - التباين)
+- Material Design 3 §2.1 (Typography & Color)
+- Replit RUI §6.2 (Semantic Color System)
+
 **نظام الألوان المقترح (Replit-inspired):**
 ```css
 /* Primary Colors */
@@ -225,14 +230,26 @@
 - `dev_platform/web/static/css/variables.css` (جديد)
 - `dev_platform/web/static/css/colors-dark.css` (جديد - Dark Mode)
 
-**معايير القبول:**
-- ✅ ملف CSS Variables كامل بأسماء Semantic
-- ✅ توثيق نظام الألوان (Light & Dark)
-- ✅ نظام Typography محدد للعربية
-- ✅ مقياس Spacing موحد (8px baseline)
-- ✅ دعم Dark Mode من البداية
+**معايير القبول (محدثة - قابلة للقياس):**
+- ✅ ملف CSS Variables كامل بأسماء Semantic (0 numbered colors)
+  - Test: `grep -r 'color-\w+-\d+' static/css/` = 0 results
+- ✅ جميع المسافات مضاعفات 4px (8px baseline يسمح بـ 4px half-steps)
+  - Test: Unit test في `design-tokens.test.js`
+- ✅ نظام الألوان يجتاز W3C CSS Validation
+  - Tool: https://jigsaw.w3.org/css-validator/
+- ✅ توثيق نظام الألوان (Light & Dark) في `DESIGN_SYSTEM.md`
+- ✅ 6 متغيرات ألوان أساسية محددة كحد أدنى
+- ✅ دعم Dark Mode: ملف `colors-dark.css` منفصل
 
-**الجهد:** 8 ساعات (زيادة ساعتين لإضافة Dark Mode)
+**الاختبارات:**
+- Unit: `npm run test:design-tokens` (8 tests)
+- Validation: W3C CSS Validator
+
+**المرجع:**
+- COMPLIANCE_CHECKLIST.md §1.1.4
+- COMPLIANCE_TRACKING_MATRIX.md: Phase 0, Task 0.2
+
+**الجهد:** 8 ساعات
 
 ---
 
@@ -293,6 +310,35 @@
 
 ---
 
+### ✅ Definition of Done - المرحلة 0
+
+قبل اعتبار المرحلة 0 منتهية، يجب تحقيق:
+
+**المخرجات:**
+- [ ] جميع المهام (0.1-0.5) مكتملة ومراجعة
+- [ ] Design Tokens موثقة في `design-tokens.css`
+- [ ] Wireframes معتمدة من UI Lead
+- [ ] Component Inventory موثق
+
+**الامتثال:**
+- [ ] COMPLIANCE_CHECKLIST.md: Design Tokens validated
+- [ ] SECURITY_GATES.md: Gate 1 (Threat Model) مكتمل ✓
+- [ ] W3C CSS Validation passed
+
+**الاختبارات:**
+- [ ] Unit tests للـDesign Tokens: `npm run test:design-tokens` = 100% pass
+- [ ] No LSP/syntax errors
+
+**التوثيق:**
+- [ ] DESIGN_SYSTEM.md updated
+- [ ] COMPLIANCE_TRACKING_MATRIX.md: Phase 0 = 100%
+
+**الموافقة:**
+- [ ] UI/UX Lead sign-off ✓
+- [ ] Security Engineer review (Threat Model) ✓
+
+---
+
 ## المرحلة 1️⃣: إعادة هيكلة التصميم المتجاوب
 **الأولوية:** 🔥 عالية جداً  
 **الجهد المقدر:** 1.5 أسبوع (60 ساعة)  
@@ -332,14 +378,38 @@
 - 2 أعمدة على التابلت
 - 3 أعمدة على الديسكتوب
 
+**المعايير المطبقة:**
+- Material Design 3 §2.2 (Layout)
+- Core Web Vitals: LCP (Largest Contentful Paint)
+
 **الملفات ذات الصلة:**
 - `dev_platform/web/templates/partials/metrics.html`
 - `dev_platform/web/static/scss/components/_metrics.scss` (جديد)
 
-**معايير القبول:**
-- ✅ المقاييس تعمل على جميع الأجهزة
-- ✅ لا توجد مشاكل في التخطيط
-- ✅ سلاسة التحول بين Breakpoints
+**معايير القبول (محدثة - قابلة للقياس):**
+- ✅ Mobile (≤576px): 1 عمود - اختبار على iPhone SE (375px)
+- ✅ Tablet (577-992px): 2 أعمدة - اختبار على iPad (768px)
+- ✅ Desktop (≥993px): 3 أعمدة - اختبار على 1920×1080
+- ✅ LCP ≤2.0s على جميع الأجهزة (Lighthouse CI)
+- ✅ CLS = 0 (No layout shifts)
+- ✅ CSS Grid validation (W3C)
+- ✅ Cross-browser: Chrome ✓, Firefox ✓, Safari ✓
+- ✅ موثق في: `components/_metrics.scss` with comments
+
+**الاختبارات:**
+- E2E: Playwright على 3 viewports
+- Performance: `npm run lighthouse:ci`
+- Visual: Percy snapshot (optional)
+
+**الأدوات:**
+- Chrome DevTools (Device Toolbar)
+- Lighthouse CI
+- BrowserStack (optional)
+
+**المرجع:**
+- PERFORMANCE_BENCHMARKS.md §1 (LCP)
+- TESTING_STRATEGY.md §3.1 (E2E)
+- COMPLIANCE_TRACKING_MATRIX.md: Phase 1, Task 1.2
 
 **الجهد:** 6 ساعات
 
@@ -474,6 +544,52 @@
 
 ---
 
+### ✅ Definition of Done - المرحلة 1
+
+قبل اعتبار المرحلة 1 منتهية، يجب تحقيق:
+
+**المخرجات:**
+- [ ] جميع المهام (1.1-1.8) مكتملة ومراجعة
+- [ ] Grid System متجاوب على 3 breakpoints (Mobile, Tablet, Desktop)
+- [ ] Navigation مُحسّن مع Hamburger Menu
+- [ ] Typography system محدد وموحد
+- [ ] Spacing system (8px baseline) مطبق
+
+**الامتثال:**
+- [ ] COMPLIANCE_CHECKLIST.md: Responsive Design = 100% ✓
+- [ ] WCAG 2.1 §1.4 (Distinguishable) ≥90%
+- [ ] Material Design 3 Layout standards applied
+
+**الاختبارات:**
+- [ ] Lighthouse Mobile Score ≥90
+- [ ] TESTING_STRATEGY.md: Unit tests (Grid/CSS) = 100% pass
+- [ ] Cross-browser testing (Chrome, Firefox, Safari) ✓
+- [ ] E2E tests: 3 viewports tested (375px, 768px, 1920px)
+- [ ] No layout shifts (CLS = 0)
+
+**الأداء:**
+- [ ] PERFORMANCE_BENCHMARKS.md:
+  - LCP ≤2.0s (mobile)
+  - CLS ≤0.05
+- [ ] No LSP/syntax errors
+- [ ] Code minified and optimized
+
+**الأمان:**
+- [ ] SECURITY_GATES.md: Gate 2 (SAST) passed ✓
+- [ ] No vulnerabilities in dependencies
+
+**التوثيق:**
+- [ ] COMPLIANCE_TRACKING_MATRIX.md: Phase 1 = 100%
+- [ ] Code comments updated
+- [ ] CSS documented with examples
+
+**الموافقة:**
+- [ ] Frontend Lead sign-off ✓
+- [ ] QA Engineer review ✓
+- [ ] Code review approved
+
+---
+
 ## المرحلة 2️⃣: تحسينات تجربة المستخدم (UX)
 **الأولوية:** 🔥 عالية  
 **الجهد المقدر:** 1 أسبوع (40 ساعة)  
@@ -557,13 +673,45 @@
 - تحسين ألوان الحالات (success, error, warning)
 - إضافة Semantic Colors
 
+**المعايير المطبقة:**
+- WCAG 2.1 AA §1.1.4 (Distinguishable - Color Contrast)
+- Material Design 3 §2.1 (Color System)
+- Replit RUI §6.2 (Semantic Colors)
+
 **الملفات ذات الصلة:**
 - `dev_platform/web/static/scss/_colors.scss` (جديد)
 
-**معايير القبول:**
-- ✅ جميع التباينات تجتاز WCAG AA
-- ✅ نظام ألوان متناسق
-- ✅ ألوان واضحة للحالات المختلفة
+**معايير القبول (محدثة - قابلة للقياس):**
+- ✅ نسبة تباين للنصوص العادية ≥4.5:1 (Chrome DevTools Contrast)
+  - Test: All text elements measured
+- ✅ نسبة تباين للنصوص الكبيرة (18pt+) ≥3:1
+- ✅ axe-core scan: 0 color contrast errors
+  - Tool: `npm run test:a11y`
+- ✅ Lighthouse Accessibility ≥95
+- ✅ ColorOracle test passed لـ3 أنواع (Protanopia, Deuteranopia, Tritanopia)
+- ✅ جدول تباين كامل موثق في: `COLOR_CONTRAST_REPORT.md`
+- ✅ ألوان semantic واضحة:
+  - Success: green (#10a37f) + icon ✓
+  - Error: red (#f44250) + icon ✗
+  - Warning: orange (#fb8500) + icon ⚠
+  - Info: blue (#0079f2) + icon ℹ
+
+**الاختبارات:**
+1. Automated: `npm run test:contrast` (validates all color pairs)
+2. Manual: ColorOracle simulation (3 types)
+3. Screen reader: NVDA announcement verification
+4. axe DevTools: Full page scan
+
+**الأدوات:**
+- Chrome DevTools > Lighthouse > Accessibility
+- axe DevTools extension
+- ColorOracle (free colorblind simulator)
+- WAVE (Web Accessibility Evaluation Tool)
+
+**المرجع:**
+- COMPLIANCE_CHECKLIST.md §1.1.4
+- TESTING_STRATEGY.md §5.1 (Accessibility)
+- COMPLIANCE_TRACKING_MATRIX.md: Phase 2, Task 2.4
 
 **الجهد:** 5 ساعات
 
@@ -631,6 +779,49 @@
 - ✅ تحسين الإحساس بالجودة
 
 **الجهد:** 3 ساعات
+
+---
+
+### ✅ Definition of Done - المرحلة 2
+
+قبل اعتبار المرحلة 2 منتهية، يجب تحقيق:
+
+**المخرجات:**
+- [ ] جميع المهام (2.1-2.7) مكتملة ومراجعة
+- [ ] Loading states (Skeleton Loaders) implemented
+- [ ] Toast notifications system working
+- [ ] Color contrast validated and documented
+- [ ] Accessibility features complete
+
+**الامتثال:**
+- [ ] COMPLIANCE_CHECKLIST.md: WCAG 2.1 AA ≥95% ✓
+- [ ] Material Design 3 UX standards applied
+- [ ] All interactive elements have proper states
+
+**الاختبارات:**
+- [ ] axe-core scan: 0 violations
+- [ ] WAVE scan: 0 errors
+- [ ] Lighthouse Accessibility ≥95
+- [ ] Screen reader testing (NVDA + VoiceOver) ✓
+- [ ] TESTING_STRATEGY.md: A11y tests = 100% pass
+- [ ] Keyboard navigation: Tab through all elements ✓
+
+**إمكانية الوصول:**
+- [ ] All ARIA labels present
+- [ ] Focus indicators visible (≥2px outline)
+- [ ] Color contrast ≥4.5:1 (all text)
+- [ ] ColorOracle test passed (3 types)
+- [ ] Skip links functional
+
+**التوثيق:**
+- [ ] COLOR_CONTRAST_REPORT.md created
+- [ ] COMPLIANCE_TRACKING_MATRIX.md: Phase 2 = 100%
+- [ ] Accessibility features documented
+
+**الموافقة:**
+- [ ] QA Engineer accessibility review ✓
+- [ ] UI/UX Lead sign-off ✓
+- [ ] Code review approved
 
 ---
 
