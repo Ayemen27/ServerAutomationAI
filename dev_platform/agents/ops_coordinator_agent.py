@@ -71,7 +71,8 @@ class OpsCoordinatorAgent(BaseAgent):
         # Storage initialized flag
         self._storage_initialized = False
         
-        # Load state
+        # Note: State loading now happens in initialize_async() via _load_state_from_storage()
+        # Legacy cache loading kept for backward compatibility if storage not initialized
         self._load_ops_state()
     
     async def initialize_async(self):
@@ -88,10 +89,135 @@ class OpsCoordinatorAgent(BaseAgent):
                 logger.info(f"Migration complete: {stats}")
             
             self._storage_initialized = True
+            
+            # Load state from persistent storage
+            # Only load if this is a completely fresh start (no state loaded from cache)
+            # This prevents overwriting newly created workflows during initialization
+            if not self.active_workflows and not self.workflow_history and not self.alerts:
+                await self._load_state_from_storage()
+                logger.info("Loaded state from persistent storage")
+            else:
+                logger.info("Skipped loading state from storage (state already exists)")
+            
             logger.info("OpsCoordinator async initialization complete")
     
+    def _ensure_storage_initialized(self):
+        """
+        Ensure storage schema is initialized (sync helper for sync methods)
+        
+        This is a safety check for synchronous methods that need to persist data.
+        """
+        if not self._storage_initialized:
+            try:
+                loop = asyncio.new_event_loop()
+                asyncio.set_event_loop(loop)
+                try:
+                    loop.run_until_complete(self.initialize_async())
+                finally:
+                    loop.close()
+                    # Restore to no event loop to avoid conflicts
+                    asyncio.set_event_loop(None)
+            except Exception as e:
+                logger.error(f"Failed to initialize storage: {e}", exc_info=True)
+                raise RuntimeError(f"Storage initialization required before workflow operations: {e}")
+    
+    def _safe_async_run(self, coro):
+        """
+        Safely run an async coroutine from sync context
+        
+        Handles both scenarios:
+        - No running loop: uses asyncio.run()
+        - Running loop: creates new thread with new loop
+        """
+        try:
+            # Try to detect if we're in an async context
+            asyncio.get_running_loop()
+            
+            # If we get here, there's a running loop
+            # Run the coroutine in a new thread with its own event loop
+            import concurrent.futures
+            import threading
+            
+            result_container = {}
+            exception_container = {}
+            
+            def run_in_thread():
+                try:
+                    # Create a new event loop for this thread
+                    new_loop = asyncio.new_event_loop()
+                    asyncio.set_event_loop(new_loop)
+                    try:
+                        result = new_loop.run_until_complete(coro)
+                        result_container['value'] = result
+                    finally:
+                        new_loop.close()
+                except Exception as e:
+                    exception_container['error'] = e
+            
+            thread = threading.Thread(target=run_in_thread)
+            thread.start()
+            thread.join(timeout=30)  # 30 second timeout
+            
+            if not thread.is_alive():
+                if 'error' in exception_container:
+                    raise exception_container['error']
+                return result_container.get('value')
+            else:
+                raise TimeoutError("Async operation timed out after 30 seconds")
+                
+        except RuntimeError:
+            # No running loop, safe to use asyncio.run()
+            return asyncio.run(coro)
+    
+    async def _load_state_from_storage(self):
+        """
+        Load OpsCoordinator state from persistent storage (SQLite)
+        
+        This replaces the old cache-based loading mechanism.
+        """
+        try:
+            # Load active workflows
+            active_workflows_list = await self.storage.get_active_workflows()
+            self.active_workflows = {wf["workflow_id"]: wf for wf in active_workflows_list}
+            logger.info(f"Loaded {len(self.active_workflows)} active workflows from storage")
+            
+            # Load workflow history (last 100 for in-memory cache)
+            self.workflow_history = await self.storage.get_workflow_history(limit=100)
+            logger.info(f"Loaded {len(self.workflow_history)} historical workflows from storage")
+            
+            # Load project snapshots
+            snapshots_dict = await self.storage.get_all_project_snapshots()
+            # Convert to ProjectProgressSnapshot objects
+            from .schemas import ProjectProgressSnapshot
+            self.project_snapshots = {}
+            for project_id, snapshot_data in snapshots_dict.items():
+                snapshot_obj = snapshot_data.get("snapshot_data", {})
+                if snapshot_obj:
+                    try:
+                        self.project_snapshots[project_id] = ProjectProgressSnapshot(**snapshot_obj)
+                    except Exception as e:
+                        logger.warning(f"Failed to load snapshot for {project_id}: {e}")
+            logger.info(f"Loaded {len(self.project_snapshots)} project snapshots from storage")
+            
+            # Load alerts (last 50)
+            alerts_list = await self.storage.get_recent_alerts(limit=50)
+            from .schemas import AlertNotification
+            self.alerts = []
+            for alert_data in alerts_list:
+                try:
+                    # Remove alert_id for AlertNotification constructor
+                    alert_dict = {k: v for k, v in alert_data.items() if k != 'alert_id'}
+                    self.alerts.append(AlertNotification(**alert_dict))
+                except Exception as e:
+                    logger.warning(f"Failed to load alert: {e}")
+            logger.info(f"Loaded {len(self.alerts)} alerts from storage")
+            
+        except Exception as e:
+            logger.error(f"Error loading state from storage: {e}", exc_info=True)
+            # Continue with empty state rather than crashing
+    
     def _load_ops_state(self):
-        """Load Ops Coordinator state from cache"""
+        """Load Ops Coordinator state from cache (DEPRECATED - use _load_state_from_storage instead)"""
         # Load active workflows
         workflows = self.cache.cache_get(f"ops_active_workflows_{self.agent_id}")
         if workflows:
@@ -115,7 +241,7 @@ class OpsCoordinatorAgent(BaseAgent):
             self.alerts = [AlertNotification(**a) for a in alerts_data[-50:]]
     
     def _save_ops_state(self):
-        """Save Ops Coordinator state to cache"""
+        """Save Ops Coordinator state to cache (DEPRECATED - workflows now save directly to SQLite)"""
         # Save active workflows
         self.cache.cache_set(
             f"ops_active_workflows_{self.agent_id}",
@@ -238,7 +364,10 @@ class OpsCoordinatorAgent(BaseAgent):
             
             # Store in active workflows
             self.active_workflows[workflow_id] = workflow_data
-            self._save_ops_state()
+            
+            # Ensure storage is initialized and save workflow
+            self._ensure_storage_initialized()
+            self._safe_async_run(self.storage.save_workflow(workflow_data))
             
             # Determine next steps based on workflow type
             next_steps = self._get_workflow_steps(workflow_req.workflow_type)
@@ -335,7 +464,10 @@ class OpsCoordinatorAgent(BaseAgent):
             
             workflow["status"] = WorkflowStatus.PAUSED.value
             workflow["paused_at"] = datetime.now().isoformat()
-            self._save_ops_state()
+            
+            # Ensure storage is initialized and save workflow
+            self._ensure_storage_initialized()
+            self._safe_async_run(self.storage.save_workflow(workflow))
             
             logger.info(f"Paused workflow {workflow_id}")
             
@@ -374,7 +506,10 @@ class OpsCoordinatorAgent(BaseAgent):
             
             workflow["status"] = WorkflowStatus.RUNNING.value
             workflow["resumed_at"] = datetime.now().isoformat()
-            self._save_ops_state()
+            
+            # Ensure storage is initialized and save workflow
+            self._ensure_storage_initialized()
+            self._safe_async_run(self.storage.save_workflow(workflow))
             
             logger.info(f"Resumed workflow {workflow_id}")
             
@@ -393,7 +528,7 @@ class OpsCoordinatorAgent(BaseAgent):
             }
     
     def cancel_workflow(self, request: Dict) -> Dict:
-        """Cancel a workflow"""
+        """Cancel a workflow (DEPRECATED - use cancel_workflow_async instead)"""
         try:
             workflow_id = request.get("workflow_id")
             
@@ -407,11 +542,13 @@ class OpsCoordinatorAgent(BaseAgent):
             workflow["status"] = WorkflowStatus.CANCELLED.value
             workflow["cancelled_at"] = datetime.now().isoformat()
             
-            # Move to history
+            # Ensure storage is initialized and save workflow
+            self._ensure_storage_initialized()
+            self._safe_async_run(self.storage.save_workflow(workflow))
+            
+            # Move to history (in-memory for backward compatibility)
             self.workflow_history.append(workflow)
             del self.active_workflows[workflow_id]
-            
-            self._save_ops_state()
             
             logger.info(f"Cancelled workflow {workflow_id}")
             
@@ -503,7 +640,10 @@ class OpsCoordinatorAgent(BaseAgent):
             
             # Store alert
             self.alerts.append(alert)
-            self._save_ops_state()
+            
+            # Ensure storage is initialized and save alert
+            self._ensure_storage_initialized()
+            self._safe_async_run(self.storage.save_alert(alert.model_dump()))
             
             # Log based on severity
             if alert.severity in [SeverityLevel.CRITICAL, SeverityLevel.HIGH]:
@@ -556,7 +696,10 @@ class OpsCoordinatorAgent(BaseAgent):
             # Update status to running
             workflow["status"] = WorkflowStatus.RUNNING.value
             workflow["started_at"] = datetime.now().isoformat()
-            self._save_ops_state()
+            
+            # Ensure storage is initialized and save workflow
+            self._ensure_storage_initialized()
+            self._safe_async_run(self.storage.save_workflow(workflow))
             
             logger.info(f"Executing workflow {workflow_id} of type {workflow_type.value}")
             
@@ -570,20 +713,26 @@ class OpsCoordinatorAgent(BaseAgent):
             else:  # CUSTOM
                 result = self._execute_custom_workflow(workflow_id, workflow)
             
-            # Update final status
+            # Update final status and save to persistent storage
             if result["success"]:
                 workflow["status"] = WorkflowStatus.COMPLETED.value
                 workflow["completed_at"] = datetime.now().isoformat()
                 
-                # Move to history
+                # Save to persistent storage (SQLite)
+                self._ensure_storage_initialized()
+                self._safe_async_run(self.storage.save_workflow(workflow))
+                
+                # Move to history (in-memory for backward compatibility)
                 self.workflow_history.append(workflow)
                 del self.active_workflows[workflow_id]
             else:
                 workflow["status"] = WorkflowStatus.FAILED.value
                 workflow["failed_at"] = datetime.now().isoformat()
                 workflow["error"] = result.get("error")
-            
-            self._save_ops_state()
+                
+                # Save failed workflow to persistent storage
+                self._ensure_storage_initialized()
+                self._safe_async_run(self.storage.save_workflow(workflow))
             
             return result
         
@@ -594,7 +743,10 @@ class OpsCoordinatorAgent(BaseAgent):
             if workflow_id in self.active_workflows:
                 self.active_workflows[workflow_id]["status"] = WorkflowStatus.FAILED.value
                 self.active_workflows[workflow_id]["error"] = str(e)
-                self._save_ops_state()
+                
+                # Save failed workflow to persistent storage
+                self._ensure_storage_initialized()
+                self._safe_async_run(self.storage.save_workflow(self.active_workflows[workflow_id]))
             
             return {
                 "success": False,

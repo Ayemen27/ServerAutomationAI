@@ -118,6 +118,17 @@ class WorkflowStorage:
                 )
             """)
             
+            # Project snapshots table
+            await db.execute("""
+                CREATE TABLE IF NOT EXISTS project_snapshots (
+                    project_id TEXT PRIMARY KEY,
+                    project_name TEXT NOT NULL,
+                    snapshot_data TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+            """)
+            
             # Alerts table
             await db.execute("""
                 CREATE TABLE IF NOT EXISTS alerts (
@@ -996,6 +1007,101 @@ class WorkflowStorage:
             "timestamp": row["timestamp"],
             "metadata": self._safe_json_loads(row["metadata"])
         }
+    
+    async def save_project_snapshot(self, project_id: str, project_name: str, snapshot_data: Dict) -> None:
+        """
+        Save or update a project snapshot
+        
+        Args:
+            project_id: Project identifier
+            project_name: Project name
+            snapshot_data: Dictionary containing snapshot information
+        """
+        async with self._get_connection() as db:
+            now = datetime.now().isoformat()
+            snapshot_json = self._safe_json_dumps(snapshot_data)
+            
+            # Upsert (INSERT OR REPLACE)
+            await db.execute("""
+                INSERT OR REPLACE INTO project_snapshots 
+                (project_id, project_name, snapshot_data, created_at, updated_at)
+                VALUES (?, ?, ?, 
+                    COALESCE((SELECT created_at FROM project_snapshots WHERE project_id = ?), ?),
+                    ?)
+            """, (project_id, project_name, snapshot_json, project_id, now, now))
+            
+            await db.commit()
+            logger.debug(f"Saved snapshot for project {project_id}")
+    
+    async def get_project_snapshot(self, project_id: str) -> Optional[Dict]:
+        """
+        Retrieve a project snapshot
+        
+        Args:
+            project_id: Project identifier
+        
+        Returns:
+            Snapshot dictionary or None if not found
+        """
+        async with self._get_connection() as db:
+            cursor = await db.execute("""
+                SELECT project_id, project_name, snapshot_data, created_at, updated_at
+                FROM project_snapshots
+                WHERE project_id = ?
+            """, (project_id,))
+            
+            row = await cursor.fetchone()
+            if not row:
+                return None
+            
+            return {
+                "project_id": row[0],
+                "project_name": row[1],
+                "snapshot_data": self._safe_json_loads(row[2], {}),
+                "created_at": row[3],
+                "updated_at": row[4]
+            }
+    
+    async def get_all_project_snapshots(self) -> Dict[str, Dict]:
+        """
+        Retrieve all project snapshots
+        
+        Returns:
+            Dictionary mapping project_id to snapshot data
+        """
+        async with self._get_connection() as db:
+            cursor = await db.execute("""
+                SELECT project_id, project_name, snapshot_data, created_at, updated_at
+                FROM project_snapshots
+                ORDER BY updated_at DESC
+            """)
+            
+            rows = await cursor.fetchall()
+            snapshots = {}
+            
+            for row in rows:
+                project_id = row[0]
+                snapshots[project_id] = {
+                    "project_id": row[0],
+                    "project_name": row[1],
+                    "snapshot_data": self._safe_json_loads(row[2], {}),
+                    "created_at": row[3],
+                    "updated_at": row[4]
+                }
+            
+            return snapshots
+    
+    async def delete_project_snapshot(self, project_id: str) -> None:
+        """
+        Delete a project snapshot
+        
+        Args:
+            project_id: Project identifier
+        """
+        async with self._get_connection() as db:
+            await db.execute("DELETE FROM project_snapshots WHERE project_id = ?", (project_id,))
+            await db.commit()
+            logger.debug(f"Deleted snapshot for project {project_id}")
     
     async def close(self):
         """Close database connection (cleanup)"""
