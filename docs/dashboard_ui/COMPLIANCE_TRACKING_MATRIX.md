@@ -23,14 +23,15 @@
 
 | المهمة | WCAG | MD3 | Vitals | OWASP | RUI | الاختبار | الأداة | المسؤول | الحالة |
 |--------|------|-----|--------|-------|-----|-----------|-------|---------|--------|
-| **0.1** تحليل النظام | - | - | - | Gate 1 | - | Manual | - | UI Lead | ⬜ Pending |
+| **0.1** تحليل النظام | - | - | - | Gate 1 | - | Manual | Review | UI Lead | ✅ Completed (2025-11-15) |
 | **0.2** Design Tokens | §1.1.4 | §2.1 | - | - | §6.2 | Unit | CSS Test | UI Designer | ⬜ Pending |
 | **0.3** Breakpoints | - | - | - | - | §6.1 | Unit | DevTools | Frontend | ⬜ Pending |
 | **0.4** Component Inventory | - | §2.2 | - | - | - | Manual | Checklist | UI Lead | ⬜ Pending |
 | **0.5** Wireframes | §1.3.1 | §2.2 | - | - | §6.3 | Manual | Review | UI Designer | ⬜ Pending |
 
 **DoD المرحلة 0:**
-- [ ] جميع المهام (0.1-0.5) مكتملة
+- [x] ✅ المهمة 0.1: تحليل النظام (مكتمل - SYSTEM_ANALYSIS_REPORT.md)
+- [ ] المهام (0.2-0.5) قيد الانتظار
 - [ ] Design Tokens موثقة وتجتاز CSS validation
 - [ ] Wireframes معتمدة من الفريق
 - [ ] SECURITY_GATES.md: Gate 1 (Threat Model) مكتمل
