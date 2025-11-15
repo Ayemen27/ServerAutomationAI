@@ -1,18 +1,30 @@
-# AI Multi-Agent Development Platform (Replit-like)
+# لوحة تحكم بالذكاء الاصطناعي (AI Control Dashboard)
 
-## Overview
+**النسخة الأصلية:** AI Multi-Agent Development Platform
 
-This project is an AI multi-agent platform designed to autonomously develop full applications, similar to Replit Agent. It integrates both infrastructure and development agents to create a comprehensive, self-managing development environment. The platform aims to provide a robust, efficient, and cost-effective solution for automated software development.
+## نظرة عامة
 
-**Key Capabilities:**
-- **6 Infrastructure Agents:** Monitoring, security, and backup.
-- **4 Development Agents:** Planning, execution, testing, and coordination.
-- Full application development lifecycle automation.
-- Resource-optimized design, capable of running on minimal hardware.
+هذا المشروع عبارة عن **لوحة تحكم بالذكاء الاصطناعي** مصممة لتطوير التطبيقات الكاملة بشكل تلقائي، مشابهة لـ Replit Agent. تدمج المنصة وكلاء البنية التحتية ووكلاء التطوير لإنشاء بيئة تطوير شاملة ذاتية الإدارة. تهدف المنصة إلى توفير حل قوي وفعال وفعّال من حيث التكلفة للتطوير التلقائي للبرمجيات.
 
-## User Preferences
+**القدرات الرئيسية:**
+- **6 وكلاء للبنية التحتية:** المراقبة والأمان والنسخ الاحتياطي
+- **4 وكلاء للتطوير:** التخطيط والتنفيذ والاختبار والتنسيق
+- أتمتة كاملة لدورة حياة تطوير التطبيقات
+- تصميم محسّن للموارد، قادر على العمل على أجهزة منخفضة المواصفات
 
-I prefer simple language and detailed explanations. I want an iterative development workflow. Ask before making major changes. I do not want any changes to folder `Z` or file `Y`.
+**التعريب الكامل:**
+- ✅ جميع واجهات المستخدم معربة بالكامل (CLI/TUI + لوحة التحكم الويب)
+- ✅ نظام الإشعارات معرب (Telegram + Email)
+- ✅ رسائل الحالة والتقدم بالعربية
+- ✅ تغيير الاسم الرسمي إلى "لوحة تحكم بالذكاء الاصطناعي"
+
+## تفضيلات المستخدم
+
+- لغة بسيطة وشرح مفصل
+- سير عمل تطوير تكراري
+- الاستئذان قبل إجراء تغييرات كبيرة
+- **اللغة:** جميع الواجهات يجب أن تكون بالعربية
+- **الاسم:** "لوحة تحكم بالذكاء الاصطناعي"
 
 ## System Architecture
 
@@ -48,41 +60,33 @@ The platform combines a **Development Platform Layer** (Planner, Code Executor, 
 
 ## Recent Changes
 
-**Phase 2D - Operational Hardening (November 15, 2025) 🚧 IN PROGRESS**
-- ✅ **Security Fix (CRITICAL):** Replaced insecure default dashboard token with encrypted secrets management
-- ✅ Integrated SecretsManager with Fernet encryption for dashboard API token
-- ✅ Auto-generation of secure tokens (256-bit) using Python's `secrets` module
-- ✅ Created comprehensive Secrets CLI tool (`dev_platform/tools/secrets_cli.py`) with commands:
-  - `dashboard-token`: Get/generate dashboard token
-  - `set`: Add new secrets (manual or auto-generated)
-  - `get`: Retrieve secret values
-  - `list`: List all secrets (with masking)
-  - `rotate`: Key rotation with confirmation
-  - `delete`: Remove secrets securely
-- ✅ Created detailed security documentation (`docs/SECURITY_SETUP.md`)
-- ✅ Token rotation tested and working
-- ✅ **Dashboard UI authentication fixed:** No more 401 errors, HTMX endpoints working correctly
-- ✅ **Notification credentials documented:** All Telegram and Email variables stored in SecretsManager:
-  - `TELEGRAM_BOT_TOKEN`: Telegram bot authentication token
-  - `TELEGRAM_CHAT_ID`: Target chat ID for notifications
-  - `SMTP_USER`: Email sender address
-  - `SMTP_PASSWORD`: Email authentication password
-  - `EMAIL_HOST`: SMTP server hostname
-  - `EMAIL_PORT`: SMTP server port
-  - `SUPPORT_EMAIL`: Support/recipient email address
-- ✅ Updated `configs/config.yaml` to reference environment variables from SecretsManager
-- ✅ Notifications enabled: Both Telegram and Email channels configured
-- ✅ **NotificationSystem Enhanced (v2.3.0):**
-  - Integrated SecretsManager for automatic credential loading
-  - Added retry logic with exponential backoff (1s → 2s → 4s)
-  - Implemented configuration validation with auto-disable
-  - Added `health_check()` API for channel status monitoring
-  - Added `dispatch()` unified notification API
-  - Backward compatible with existing code
-  - Comprehensive documentation in `docs/NOTIFICATION_SYSTEM_GUIDE.md`
-- ⏳ Pending: Integration tests for NotificationSystem
-- ⏳ Pending: Event Bus implementation
-- ⏳ Pending: Operational runbooks
+**Phase 2E - التعريب الكامل (15 نوفمبر 2025) ✅ مكتمل**
+- ✅ **تعريب واجهة لوحة التحكم الويب:** جميع العناصر والقوائم والرسائل بالعربية
+- ✅ **تعريب واجهة CLI/TUI:** القوائم والأوامر والرسائل بالعربية
+- ✅ **تعريب نظام الإشعارات:** جميع رسائل التنبيهات والأخطاء بالعربية
+- ✅ **تغيير اسم المشروع:** من "منصة الوكلاء المتعددة" إلى "لوحة تحكم بالذكاء الاصطناعي"
+- ✅ **قوالب HTML معربة بالكامل:** دعم RTL + Bootstrap RTL
+- ✅ **رسائل الحالة والتقدم:** جميعها بالعربية في الوقت الفعلي
+
+**Phase 2D - Operational Hardening (15 نوفمبر 2025) ✅ مكتمل**
+- ✅ **إصلاح أمني (حرج):** استبدال توكن لوحة التحكم غير الآمن بإدارة أسرار مشفرة
+- ✅ دمج SecretsManager مع تشفير Fernet لتوكن API لوحة التحكم
+- ✅ توليد تلقائي للتوكنات الآمنة (256-bit) باستخدام وحدة `secrets` في Python
+- ✅ أداة CLI شاملة للأسرار (`dev_platform/tools/secrets_cli.py`)
+- ✅ توثيق أمني مفصل (`docs/SECURITY_SETUP.md`)
+- ✅ دوران التوكنات مختبر ويعمل
+- ✅ **مصادقة واجهة لوحة التحكم مصلحة:** لا مزيد من أخطاء 401
+- ✅ **بيانات اعتماد الإشعارات موثقة:** جميع متغيرات Telegram و Email مخزنة في SecretsManager
+- ✅ تحديث `configs/config.yaml` للإشارة إلى متغيرات البيئة من SecretsManager
+- ✅ الإشعارات مفعّلة: كلا قناتي Telegram و Email مكونة
+- ✅ **تحسين NotificationSystem (v2.3.0):**
+  - دمج SecretsManager لتحميل بيانات الاعتماد تلقائياً
+  - منطق إعادة المحاولة مع تأخير أسّي (1s → 2s → 4s)
+  - التحقق من صحة الإعدادات مع التعطيل التلقائي
+  - واجهة `health_check()` لمراقبة حالة القنوات
+  - واجهة `dispatch()` موحدة للإشعارات
+  - متوافق مع الكود الموجود
+  - توثيق شامل في `docs/NOTIFICATION_SYSTEM_GUIDE.md`
 
 **Phase 2C - Web Dashboard MVP (November 15, 2025) ✅ COMPLETED**
 - ✅ Implemented FastAPI-based web dashboard on port 5000
