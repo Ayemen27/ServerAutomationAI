@@ -44,6 +44,10 @@ class CodeExecutorAgent(BaseAgent):
         self._code_generator = None
         self._dependency_manager = None
         
+        # WorkflowStorage for artifact persistence
+        from ..core.workflow_storage import WorkflowStorage
+        self._storage = WorkflowStorage()
+        
         # Load history from cache
         self._load_history()
     
@@ -432,13 +436,22 @@ class CodeExecutorAgent(BaseAgent):
                         install_command=dep_result["install_command"]
                     )
             
-            return CodeGenerationResult(
+            result_obj = CodeGenerationResult(
                 success=True,
                 artifacts=[artifact],
                 dependencies=deps_config,
                 files_created=[artifact.file_path],
                 execution_time_seconds=0.0
             )
+            
+            # Persist artifact to WorkflowStorage
+            await self._persist_artifact(
+                artifact=artifact,
+                task_id=task.id,
+                operation="generate_code"
+            )
+            
+            return result_obj
         
         except Exception as e:
             logger.error(f"Error generating code: {e}")
@@ -535,7 +548,7 @@ class CodeExecutorAgent(BaseAgent):
                     created_items.append(('file', file_path))
                     logger.debug(f"Created file: {file_path}")
                 
-                return {
+                result = {
                     "success": True,
                     "files_created": files_created,
                     "folders_created": folders_created,
@@ -544,6 +557,15 @@ class CodeExecutorAgent(BaseAgent):
                     "backups": backups,
                     "conflicts_count": len(conflicts)
                 }
+                
+                # Persist metadata to WorkflowStorage
+                await self._persist_operation_metadata(
+                    operation="create_file_structure",
+                    result=result,
+                    parameters={"base_path": str(base_path), "overwrite": overwrite, "backup": backup}
+                )
+                
+                return result
             
             except Exception as inner_e:
                 rollback_needed = True
@@ -663,7 +685,7 @@ class CodeExecutorAgent(BaseAgent):
                 logger.warning("auto_install is disabled for security - dependencies configured but not installed")
                 logger.info(f"To install manually, run: {dep_result['install_command']}")
             
-            return {
+            result = {
                 "success": True,
                 "config_file": str(config_file_path),
                 "packages_count": len(dependencies.packages),
@@ -672,6 +694,15 @@ class CodeExecutorAgent(BaseAgent):
                 "install_output": None,
                 "message": f"Dependencies configured in {dep_result['file_path']}. Manual installation required."
             }
+            
+            # Persist metadata to WorkflowStorage
+            await self._persist_operation_metadata(
+                operation="install_dependencies",
+                result=result,
+                parameters={"language": dependencies.language, "packages": dependencies.packages}
+            )
+            
+            return result
         
         except Exception as e:
             logger.error(f"Error installing dependencies: {e}")
@@ -784,6 +815,141 @@ Fixed code:"""
                 fix_description=f"Error: {str(e)}",
                 attempts_used=1
             )
+    
+    async def _persist_artifact(
+        self,
+        artifact: "CodeArtifact",
+        task_id: Optional[int] = None,
+        operation: str = "unknown"
+    ) -> str:
+        """
+        Persist generated artifact to WorkflowStorage
+        
+        Args:
+            artifact: CodeArtifact to persist
+            task_id: Task ID (optional)
+            operation: Operation type (generate_code, apply_fix, etc.)
+        
+        Returns:
+            workflow_id of persisted artifact
+        """
+        try:
+            from datetime import datetime
+            import uuid
+            
+            # Initialize storage if needed
+            await self._storage.initialize_schema()
+            
+            # Create unique workflow entry for artifact (UUID to avoid collisions)
+            workflow_id = f"artifact_{uuid.uuid4().hex[:8]}_{artifact.language.value}"
+            
+            workflow_data = {
+                "workflow_id": workflow_id,
+                "workflow_type": "code_generation",
+                "status": "completed",
+                "project_name": "code_executor",
+                "user_request": f"{operation} for task {task_id}",
+                "parameters": {
+                    "task_id": task_id,
+                    "language": artifact.language.value,
+                    "file_path": artifact.file_path,
+                    "operation": operation
+                },
+                "result": {
+                    "artifact": {
+                        "language": artifact.language.value,
+                        "file_path": artifact.file_path,
+                        "content": artifact.content,
+                        "description": artifact.description,
+                        "dependencies": artifact.dependencies,
+                        "task_id": artifact.task_id,
+                        "is_entry_point": artifact.is_entry_point
+                    }
+                },
+                "created_at": datetime.now().isoformat(),
+                "completed_at": datetime.now().isoformat(),
+                "current_step": 1,
+                "total_steps": 1,
+                "progress_percent": 100.0
+            }
+            
+            await self._storage.save_workflow(workflow_data)
+            logger.info(f"✓ Persisted artifact to WorkflowStorage: {workflow_id}")
+            return workflow_id
+        
+        except Exception as e:
+            logger.error(f"Failed to persist artifact: {e}")
+            # Don't fail the operation if persistence fails
+            return ""
+    
+    async def retrieve_artifact(self, workflow_id: str) -> Optional[Dict]:
+        """
+        Retrieve persisted artifact from WorkflowStorage
+        
+        Args:
+            workflow_id: Workflow ID to retrieve
+        
+        Returns:
+            Artifact dict or None
+        """
+        try:
+            workflow = await self._storage.get_workflow(workflow_id)
+            if workflow and workflow.get("result"):
+                return workflow["result"].get("artifact")
+            return None
+        except Exception as e:
+            logger.error(f"Failed to retrieve artifact: {e}")
+            return None
+    
+    async def _persist_operation_metadata(
+        self,
+        operation: str,
+        result: Dict,
+        parameters: Optional[Dict] = None
+    ) -> str:
+        """
+        Persist operation metadata to WorkflowStorage
+        
+        Args:
+            operation: Operation name
+            result: Operation result
+            parameters: Operation parameters
+        
+        Returns:
+            workflow_id of persisted metadata
+        """
+        try:
+            from datetime import datetime
+            import uuid
+            
+            # Initialize storage if needed
+            await self._storage.initialize_schema()
+            
+            # Create unique workflow entry
+            workflow_id = f"op_{uuid.uuid4().hex[:12]}_{operation}"
+            
+            workflow_data = {
+                "workflow_id": workflow_id,
+                "workflow_type": "code_execution",
+                "status": "completed" if result.get("success") else "failed",
+                "project_name": "code_executor",
+                "user_request": f"{operation} operation",
+                "parameters": parameters or {},
+                "result": result,
+                "created_at": datetime.now().isoformat(),
+                "completed_at": datetime.now().isoformat(),
+                "current_step": 1,
+                "total_steps": 1,
+                "progress_percent": 100.0
+            }
+            
+            await self._storage.save_workflow(workflow_data)
+            logger.debug(f"✓ Persisted {operation} metadata: {workflow_id}")
+            return workflow_id
+        
+        except Exception as e:
+            logger.error(f"Failed to persist {operation} metadata: {e}")
+            return ""
     
     def get_status(self) -> Dict:
         """
