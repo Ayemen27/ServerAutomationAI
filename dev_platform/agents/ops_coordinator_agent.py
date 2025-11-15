@@ -366,13 +366,15 @@ class OpsCoordinatorAgent(BaseAgent):
                     "error": f"Workflow {workflow_id} not found"
                 }
             
-            # Calculate progress
-            total_steps = len(workflow.get("steps", []))
-            completed_steps = sum(
-                1 for step in workflow.get("steps", [])
-                if step.get("status") == "completed"
-            )
-            progress_percent = (completed_steps / total_steps * 100) if total_steps > 0 else 0
+            # Get progress (use stored value if available, otherwise calculate from steps)
+            progress_percent = workflow.get("progress_percent")
+            if progress_percent is None:
+                total_steps = len(workflow.get("steps", []))
+                completed_steps = sum(
+                    1 for step in workflow.get("steps", [])
+                    if step.get("status") == "completed"
+                )
+                progress_percent = (completed_steps / total_steps * 100) if total_steps > 0 else 0
             
             return {
                 "success": True,
