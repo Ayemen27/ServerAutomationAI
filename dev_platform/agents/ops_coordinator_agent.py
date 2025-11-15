@@ -3,7 +3,7 @@ Ops Coordinator Agent
 Orchestrates workflows and coordinates between all development agents
 """
 
-from typing import Dict, List, Optional, AsyncIterator
+from typing import Dict, List, Optional, AsyncIterator, Any
 import logging
 import uuid
 import asyncio
@@ -751,7 +751,40 @@ class OpsCoordinatorAgent(BaseAgent):
                 )
             
             # Update final status (with persistence error handling)
-            if result["success"]:
+            # Check for cooperative cancellation FIRST
+            is_cancelled = result.get("cancelled", False) or result.get("error") == "Cancelled"
+            
+            if is_cancelled:
+                # Handle cooperative cancellation (via cancel_event)
+                logger.info(f"Workflow {workflow_id} cooperatively cancelled")
+                workflow["status"] = WorkflowStatus.CANCELLED.value
+                workflow["failed_at"] = datetime.now().isoformat()  # Use failed_at for terminal state
+                workflow["error"] = "Cancelled by user"
+                workflow["progress_percent"] = workflow.get("progress_percent", 0.0)
+                
+                persistence_success = False
+                try:
+                    await self.storage.save_workflow(workflow)
+                    persistence_success = True
+                except Exception as persist_err:
+                    logger.error(f"Persistence error on cooperative cancel: {persist_err}")
+                
+                # Only update history/active if persistence succeeded
+                if persistence_success:
+                    self.workflow_history.append(workflow)
+                    del self.active_workflows[workflow_id]
+                
+                # Emit cancellation (consistent schema with other terminal states)
+                await queue.put({
+                    "workflow_id": workflow_id,
+                    "status": WorkflowStatus.CANCELLED.value,
+                    "progress_percent": workflow["progress_percent"],
+                    "message": "Workflow cancelled by user",
+                    "cancelled": True,
+                    "persistence_error": not persistence_success
+                })
+            
+            elif result["success"]:
                 workflow["status"] = WorkflowStatus.COMPLETED.value
                 workflow["completed_at"] = datetime.now().isoformat()
                 # Ensure result is JSON-serializable (convert AgentResult objects if present)
@@ -782,6 +815,7 @@ class OpsCoordinatorAgent(BaseAgent):
                     "persistence_error": not persistence_success
                 })
             else:
+                # Regular failure (not cancellation)
                 workflow["status"] = WorkflowStatus.FAILED.value
                 workflow["failed_at"] = datetime.now().isoformat()
                 workflow["error"] = result.get("error")
@@ -801,21 +835,36 @@ class OpsCoordinatorAgent(BaseAgent):
                 })
         
         except asyncio.CancelledError:
-            logger.info(f"Workflow {workflow_id} cancelled")
+            logger.info(f"Workflow {workflow_id} force cancelled")
+            persistence_success = False
+            current_progress = 0.0
+            
             if workflow_id in self.active_workflows:
                 workflow = self.active_workflows[workflow_id]
-                workflow["status"] = WorkflowStatus.CANCELLED.value  # Use proper CANCELLED status
-                workflow["failed_at"] = datetime.now().isoformat()  # Track cancellation time
-                workflow["error"] = "Cancelled by user"
+                workflow["status"] = WorkflowStatus.CANCELLED.value
+                workflow["failed_at"] = datetime.now().isoformat()  # Use failed_at for terminal state timestamp
+                workflow["error"] = "Cancelled by user (forced)"
+                workflow["progress_percent"] = workflow.get("progress_percent", 0.0)
+                current_progress = workflow["progress_percent"]
+                
                 try:
                     await self.storage.save_workflow(workflow)
-                    # Only remove from active if persistence succeeded
-                    del self.active_workflows[workflow_id]
+                    persistence_success = True
                 except Exception as persist_err:
-                    logger.error(f"Persistence error on cancel: {persist_err}")
-                    # Keep in active_workflows for retry
+                    logger.error(f"Persistence error on force cancel: {persist_err}")
+                
+                # Only update history/active if persistence succeeded
+                if persistence_success:
+                    self.workflow_history.append(workflow)
+                    del self.active_workflows[workflow_id]
             
-            await queue.put({"_complete": True, "cancelled": True, "status": WorkflowStatus.CANCELLED.value})
+            await queue.put({
+                "_complete": True,
+                "cancelled": True,
+                "status": WorkflowStatus.CANCELLED.value,
+                "progress_percent": current_progress,
+                "persistence_error": not persistence_success
+            })
             raise
         
         except Exception as e:
@@ -847,7 +896,7 @@ class OpsCoordinatorAgent(BaseAgent):
             
             logger.debug(f"Workflow runner cleanup complete for {workflow_id}")
     
-    def _serialize_result(self, result: any) -> Dict:
+    def _serialize_result(self, result: Any) -> Dict:
         """
         Convert result to JSON-serializable dict (handle AgentResult objects)
         
@@ -1165,7 +1214,7 @@ class OpsCoordinatorAgent(BaseAgent):
             
             # Step 1: Plan validation
             if cancel_event.is_set():
-                return {"success": False, "error": "Cancelled"}
+                return {"success": False, "cancelled": True, "error": "Cancelled"}
             
             await queue.put({
                 "workflow_id": workflow_id,
@@ -1212,6 +1261,8 @@ class OpsCoordinatorAgent(BaseAgent):
         queue: asyncio.Queue, cancel_event: asyncio.Event
     ) -> Dict:
         """Async version of regression workflow executor"""
+        if cancel_event.is_set():
+            return {"success": False, "cancelled": True, "error": "Cancelled"}
         return {"success": True, "message": "Regression workflow (stub)"}
     
     async def _execute_maintenance_workflow_async(
@@ -1219,6 +1270,8 @@ class OpsCoordinatorAgent(BaseAgent):
         queue: asyncio.Queue, cancel_event: asyncio.Event
     ) -> Dict:
         """Async version of maintenance workflow executor"""
+        if cancel_event.is_set():
+            return {"success": False, "cancelled": True, "error": "Cancelled"}
         return {"success": True, "message": "Maintenance workflow (stub)"}
     
     async def _execute_custom_workflow_async(
@@ -1226,6 +1279,8 @@ class OpsCoordinatorAgent(BaseAgent):
         queue: asyncio.Queue, cancel_event: asyncio.Event
     ) -> Dict:
         """Async version of custom workflow executor"""
+        if cancel_event.is_set():
+            return {"success": False, "cancelled": True, "error": "Cancelled"}
         return {"success": True, "message": "Custom workflow (stub)"}
     
     def _dispatch_agent_command(self, command: AgentCommand) -> AgentResult:
