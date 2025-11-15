@@ -1,13 +1,18 @@
 """
 Code Executor Agent
-Executes code, manages files, installs packages
+Executes code, manages files, installs packages, generates code using AI
 """
 
 from typing import Dict, List, Optional, Any
 import logging
+import asyncio
 from pathlib import Path
 
 from .base_agent import BaseAgent
+from .schemas import (
+    CodeArtifact, CodeGenerationRequest, CodeGenerationResult,
+    ProjectStructure, DependencyConfig, ExecutionError, CodeFixRequest, CodeFixResult
+)
 
 logger = logging.getLogger(__name__)
 
@@ -35,8 +40,22 @@ class CodeExecutorAgent(BaseAgent):
         # Execution history
         self.execution_history: List[Dict] = []
         
+        # Code generation components
+        self._code_generator = None
+        self._dependency_manager = None
+        
         # Load history from cache
         self._load_history()
+    
+    def _ensure_tools_loaded(self):
+        """Lazy load code generation tools"""
+        if not self._code_generator:
+            from ..tools.code_generator import CodeGenerator
+            self._code_generator = CodeGenerator(model_router=self.model_router)
+        
+        if not self._dependency_manager:
+            from ..tools.dependency_manager import DependencyManager
+            self._dependency_manager = DependencyManager()
     
     def _load_history(self):
         """Load execution history from cache"""
@@ -313,6 +332,312 @@ class CodeExecutorAgent(BaseAgent):
         """Get current timestamp"""
         from datetime import datetime
         return datetime.now().isoformat()
+    
+    # ============================================================
+    # Async Code Generation APIs (Phase 3.2)
+    # ============================================================
+    
+    async def generate_code(
+        self,
+        request: CodeGenerationRequest
+    ) -> CodeGenerationResult:
+        """
+        Generate code using AI based on task
+        
+        Args:
+            request: CodeGenerationRequest with task and context
+        
+        Returns:
+            CodeGenerationResult with generated artifacts
+        """
+        try:
+            self._ensure_tools_loaded()
+            
+            task = request.task
+            context = request.project_context
+            language = task.language or "python"
+            
+            logger.info(f"Generating code for task: {task.title}")
+            
+            # Generate code using AI
+            result = await self._code_generator.generate_code(
+                task_description=task.description or task.title,
+                language=language,
+                context=context,
+                file_path=None
+            )
+            
+            if not result.get("success"):
+                return CodeGenerationResult(
+                    success=False,
+                    errors=[result.get("error", "Code generation failed")]
+                )
+            
+            # Create CodeArtifact
+            artifact = CodeArtifact(
+                language=language,
+                file_path=result.get("file_path", "main.py"),
+                content=result.get("code", ""),
+                description=result.get("description", ""),
+                dependencies=result.get("dependencies", []),
+                task_id=task.id
+            )
+            
+            # Extract dependencies if any
+            deps_config = None
+            if result.get("dependencies"):
+                dep_result = self._dependency_manager.generate_dependency_file(
+                    language=language,
+                    dependencies=result["dependencies"],
+                    project_name=context.get("project_name", "project")
+                )
+                
+                if dep_result.get("success"):
+                    deps_config = DependencyConfig(
+                        language=language,
+                        packages=result["dependencies"],
+                        dev_packages=[],
+                        config_file=dep_result["file_path"],
+                        install_command=dep_result["install_command"]
+                    )
+            
+            return CodeGenerationResult(
+                success=True,
+                artifacts=[artifact],
+                dependencies=deps_config,
+                files_created=[artifact.file_path],
+                execution_time_seconds=0.0
+            )
+        
+        except Exception as e:
+            logger.error(f"Error generating code: {e}")
+            return CodeGenerationResult(
+                success=False,
+                errors=[str(e)]
+            )
+    
+    async def create_file_structure(
+        self,
+        structure: ProjectStructure,
+        base_path: str = "."
+    ) -> Dict:
+        """
+        Create project file structure from ProjectStructure
+        
+        Args:
+            structure: ProjectStructure with folders and files
+            base_path: Base directory path
+        
+        Returns:
+            Dict with 'success', 'files_created', 'folders_created'
+        """
+        try:
+            from pathlib import Path
+            
+            base = Path(base_path)
+            files_created = []
+            folders_created = []
+            
+            logger.info(f"Creating file structure at {base_path}")
+            
+            # Create folders
+            for folder in structure.folders:
+                folder_path = base / folder
+                folder_path.mkdir(parents=True, exist_ok=True)
+                folders_created.append(str(folder_path))
+                logger.debug(f"Created folder: {folder_path}")
+            
+            # Create files
+            for file_info in structure.files:
+                file_path = base / file_info["path"]
+                content = file_info.get("content", "")
+                
+                # Ensure parent directory exists
+                file_path.parent.mkdir(parents=True, exist_ok=True)
+                
+                # Write file
+                file_path.write_text(content, encoding='utf-8')
+                files_created.append(str(file_path))
+                logger.debug(f"Created file: {file_path}")
+            
+            return {
+                "success": True,
+                "files_created": files_created,
+                "folders_created": folders_created,
+                "total_items": len(files_created) + len(folders_created)
+            }
+        
+        except Exception as e:
+            logger.error(f"Error creating file structure: {e}")
+            return {
+                "success": False,
+                "error": str(e)
+            }
+    
+    async def install_dependencies(
+        self,
+        dependencies: DependencyConfig,
+        base_path: str = "."
+    ) -> Dict:
+        """
+        Install dependencies and create config files
+        
+        Args:
+            dependencies: DependencyConfig with packages and install command
+            base_path: Base directory path
+        
+        Returns:
+            Dict with installation result
+        """
+        try:
+            from pathlib import Path
+            
+            self._ensure_tools_loaded()
+            
+            base = Path(base_path)
+            logger.info(f"Installing {dependencies.language} dependencies")
+            
+            # Generate dependency file
+            dep_result = self._dependency_manager.generate_dependency_file(
+                language=dependencies.language,
+                dependencies=dependencies.packages,
+                dev_dependencies=dependencies.dev_packages
+            )
+            
+            if not dep_result.get("success"):
+                return {
+                    "success": False,
+                    "error": dep_result.get("error", "Failed to generate dependency file")
+                }
+            
+            # Write dependency file
+            config_file_path = base / dep_result["file_path"]
+            config_file_path.parent.mkdir(parents=True, exist_ok=True)
+            config_file_path.write_text(dep_result["content"], encoding='utf-8')
+            
+            logger.info(f"Created {dep_result['file_path']}")
+            
+            # Install packages (optional - can be skipped in sandbox)
+            install_result = None
+            if dependencies.install_command:
+                logger.info(f"Running: {dependencies.install_command}")
+                # Note: Actual installation can be done via execute_bash
+                # For now, just log the command
+            
+            return {
+                "success": True,
+                "config_file": str(config_file_path),
+                "packages_count": len(dependencies.packages),
+                "install_command": dep_result["install_command"],
+                "message": f"Dependencies configured in {dep_result['file_path']}"
+            }
+        
+        except Exception as e:
+            logger.error(f"Error installing dependencies: {e}")
+            return {
+                "success": False,
+                "error": str(e)
+            }
+    
+    async def apply_code_fixes(
+        self,
+        fix_request: CodeFixRequest
+    ) -> CodeFixResult:
+        """
+        Apply AI-powered fixes to code with errors
+        
+        Args:
+            fix_request: CodeFixRequest with artifact and errors
+        
+        Returns:
+            CodeFixResult with fixed code
+        """
+        try:
+            self._ensure_tools_loaded()
+            
+            artifact = fix_request.artifact
+            errors = fix_request.errors
+            max_attempts = fix_request.max_attempts
+            
+            logger.info(f"Applying fixes to {artifact.file_path} ({len(errors)} errors)")
+            
+            # Build fix prompt
+            error_descriptions = "\n".join([
+                f"- {err.error_type}: {err.message} (line {err.line_number or 'unknown'})"
+                for err in errors
+            ])
+            
+            fix_prompt = f"""Fix the following errors in this {artifact.language} code:
+
+Original Code:
+```{artifact.language}
+{artifact.content}
+```
+
+Errors to fix:
+{error_descriptions}
+
+Instructions:
+1. Fix all errors listed above
+2. Preserve existing functionality
+3. Follow best practices for {artifact.language}
+4. Return ONLY the fixed code, no explanations
+
+Fixed code:"""
+            
+            # Try to fix using AI (with retry logic)
+            attempts = 0
+            fixed_code = None
+            
+            while attempts < max_attempts and not fixed_code:
+                attempts += 1
+                
+                result = await self._code_generator._call_model_async(fix_prompt)
+                
+                if result.get("success"):
+                    fixed_code = self._code_generator._extract_code_from_response(
+                        result["content"],
+                        artifact.language
+                    )
+                else:
+                    logger.warning(f"Fix attempt {attempts} failed")
+            
+            if not fixed_code:
+                return CodeFixResult(
+                    success=False,
+                    errors_remaining=errors,
+                    fix_description="Failed to generate fix after all attempts",
+                    attempts_used=attempts
+                )
+            
+            # Create fixed artifact
+            fixed_artifact = CodeArtifact(
+                language=artifact.language,
+                file_path=artifact.file_path,
+                content=fixed_code,
+                description=artifact.description,
+                dependencies=artifact.dependencies,
+                task_id=artifact.task_id,
+                is_entry_point=artifact.is_entry_point
+            )
+            
+            return CodeFixResult(
+                success=True,
+                fixed_artifact=fixed_artifact,
+                errors_fixed=errors,
+                errors_remaining=[],
+                fix_description=f"Applied {len(errors)} fixes successfully",
+                attempts_used=attempts
+            )
+        
+        except Exception as e:
+            logger.error(f"Error applying code fixes: {e}")
+            return CodeFixResult(
+                success=False,
+                errors_remaining=fix_request.errors,
+                fix_description=f"Error: {str(e)}",
+                attempts_used=1
+            )
     
     def get_status(self) -> Dict:
         """

@@ -587,3 +587,56 @@ class ProjectScaffold(BaseModel):
         if not re.match(r'^[a-zA-Z0-9_-]+$', v):
             raise ValueError("Project name must contain only letters, numbers, underscores, and hyphens")
         return v
+
+
+# ============================================================
+# Error Handling & Recovery Schemas (Phase 3.2)
+# ============================================================
+
+class ErrorSeverity(str, Enum):
+    """Error severity levels"""
+    INFO = "info"
+    WARNING = "warning"
+    ERROR = "error"
+    CRITICAL = "critical"
+
+
+class ExecutionError(BaseModel):
+    """Schema for code execution error"""
+    error_type: str = Field(..., description="Type of error (syntax, runtime, import, etc)")
+    message: str = Field(..., description="Error message")
+    source_file: Optional[str] = Field(None, description="File where error occurred")
+    line_number: Optional[int] = Field(None, ge=1, description="Line number of error")
+    column_number: Optional[int] = Field(None, ge=1, description="Column number of error")
+    stack_trace: Optional[str] = Field(None, description="Full stack trace")
+    severity: ErrorSeverity = Field(ErrorSeverity.ERROR, description="Error severity")
+    fix_suggestion: Optional[str] = Field(None, description="AI-suggested fix")
+    is_fixable: bool = Field(False, description="Whether error can be auto-fixed")
+    
+    @field_validator('error_type')
+    @classmethod
+    def validate_error_type(cls, v):
+        """Validate error type"""
+        valid_types = ['syntax', 'runtime', 'import', 'type', 'logic', 'dependency', 'configuration']
+        if v.lower() not in valid_types:
+            return v  # Allow custom types but log warning
+        return v.lower()
+
+
+class CodeFixRequest(BaseModel):
+    """Schema for requesting code fix"""
+    artifact: CodeArtifact = Field(..., description="Original code artifact with error")
+    errors: List[ExecutionError] = Field(..., min_length=1, description="List of errors to fix")
+    context: Dict = Field(default_factory=dict, description="Additional context for fixing")
+    max_attempts: int = Field(3, ge=1, le=5, description="Maximum fix attempts")
+    preserve_functionality: bool = Field(True, description="Preserve existing functionality")
+
+
+class CodeFixResult(BaseModel):
+    """Schema for code fix result"""
+    success: bool = Field(..., description="Whether fix succeeded")
+    fixed_artifact: Optional[CodeArtifact] = Field(None, description="Fixed code artifact")
+    errors_fixed: List[ExecutionError] = Field(default_factory=list, description="Errors that were fixed")
+    errors_remaining: List[ExecutionError] = Field(default_factory=list, description="Errors still present")
+    fix_description: str = Field("", description="Description of fixes applied")
+    attempts_used: int = Field(1, ge=1, description="Number of fix attempts used")
