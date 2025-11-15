@@ -1427,7 +1427,7 @@ class OpsCoordinatorAgent(BaseAgent):
             
             total_steps = 4
             
-            # Step 1: Plan validation
+            # Step 1: Plan validation (using async PlannerAgent method)
             if cancel_event.is_set():
                 return {"success": False, "cancelled": True, "error": "Cancelled"}
             
@@ -1436,13 +1436,13 @@ class OpsCoordinatorAgent(BaseAgent):
                 "current_step": 1,
                 "total_steps": total_steps,
                 "progress_percent": 25.0,
-                "message": "Plan validation..."
+                "message": "📋 Plan validation..."
             })
             
-            plan_result = self._dispatch_agent_command(
+            plan_result = await self._dispatch_agent_command_async(
                 AgentCommand(
                     agent_id="planner",
-                    action="execute",
+                    action="analyze_request",
                     parameters={"user_request": user_request},
                     timeout=None
                 )
@@ -1462,7 +1462,7 @@ class OpsCoordinatorAgent(BaseAgent):
             logger.info(f"[{workflow_id}] ✓ Saved ProjectPlan: {len(tasks)} tasks, "
                        f"{plan.get('resource_estimate', {}).get('total_estimated_hours', 0):.1f}h estimated")
             
-            # Step 2: Task execution
+            # Step 2: Task execution (using async CodeExecutor methods)
             if cancel_event.is_set():
                 return {"success": False, "cancelled": True, "error": "Cancelled"}
             
@@ -1471,30 +1471,41 @@ class OpsCoordinatorAgent(BaseAgent):
                 "current_step": 2,
                 "total_steps": total_steps,
                 "progress_percent": 50.0,
-                "message": f"Executing {len(tasks)} tasks..."
+                "message": f"⚙️ Executing {len(tasks)} tasks..."
             })
             
             for i, task in enumerate(tasks):
                 if cancel_event.is_set():
                     return {"success": False, "cancelled": True, "error": "Cancelled"}
                 
-                task_result = self._dispatch_agent_command(
+                # Use async generate_code for each task
+                task_result = await self._dispatch_agent_command_async(
                     AgentCommand(
                         agent_id="code_executor",
-                        action="execute",
+                        action="generate_code",
                         parameters={
-                            "action": "execute_bash",
-                            "command": f"echo 'Executing task: {task.get('title')}'"
+                            "task": task,
+                            "context": {"project_plan": plan}
                         },
                         timeout=None
                     )
                 )
                 results.append(task_result)
                 
+                # Update progress
+                task_progress = 50.0 + (25.0 * (i + 1) / len(tasks)) if tasks else 75.0
+                await queue.put({
+                    "workflow_id": workflow_id,
+                    "current_step": 2,
+                    "total_steps": total_steps,
+                    "progress_percent": task_progress,
+                    "message": f"⚙️ Task {i+1}/{len(tasks)}: {task.get('title', 'Unknown')}"
+                })
+                
                 # Yield to event loop
                 await asyncio.sleep(0)
             
-            # Step 3: QA run
+            # Step 3: QA run (using async QATestAgent methods)
             if cancel_event.is_set():
                 return {"success": False, "cancelled": True, "error": "Cancelled"}
             
@@ -1503,21 +1514,45 @@ class OpsCoordinatorAgent(BaseAgent):
                 "current_step": 3,
                 "total_steps": total_steps,
                 "progress_percent": 75.0,
-                "message": "Running QA tests..."
+                "message": "🧪 Running QA tests..."
             })
             
-            qa_result = self._dispatch_agent_command(
+            # Run tests
+            test_result = await self._dispatch_agent_command_async(
                 AgentCommand(
                     agent_id="qa_test",
-                    action="execute",
+                    action="run_tests",
                     parameters={
-                        "action": "run_tests",
-                        "test_type": "all"
+                        "test_type": "all",
+                        "coverage": True
                     },
                     timeout=None
                 )
             )
-            results.append(qa_result)
+            results.append(test_result)
+            
+            # Analyze code quality
+            await queue.put({
+                "workflow_id": workflow_id,
+                "current_step": 3,
+                "total_steps": total_steps,
+                "progress_percent": 85.0,
+                "message": "🔍 Analyzing code quality..."
+            })
+            
+            quality_result = await self._dispatch_agent_command_async(
+                AgentCommand(
+                    agent_id="qa_test",
+                    action="analyze_quality",
+                    parameters={
+                        "file_path": ".",
+                        "tools": [],  # Use all tools
+                        "options": {"quality_threshold": 80}
+                    },
+                    timeout=None
+                )
+            )
+            results.append(quality_result)
             
             # Step 4: Report consolidation
             if cancel_event.is_set():
