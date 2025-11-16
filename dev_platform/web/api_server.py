@@ -55,12 +55,105 @@ def create_app():
 app = create_app()
 templates = Jinja2Templates(directory="dev_platform/web/templates")
 
+# Add custom Jinja2 filters for Arabic date/time formatting
+from datetime import datetime
+import jinja2
+
+def format_compact_datetime(value):
+    """Format datetime as compact Arabic string: '16 نوف 14:30'"""
+    if not value or value == 'None':
+        return 'غير محدد'
+    
+    try:
+        if isinstance(value, str):
+            # Parse ISO datetime string
+            if 'T' in value:
+                dt = datetime.fromisoformat(value.replace('Z', '+00:00'))
+            else:
+                dt = datetime.strptime(value[:16], '%Y-%m-%d %H:%M')
+        elif isinstance(value, datetime):
+            dt = value
+        else:
+            return 'غير محدد'
+        
+        # Arabic month names (short form)
+        months_ar = ['', 'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+                     'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
+        
+        # Format: "16 نوف 14:30"
+        return f"{dt.day} {months_ar[dt.month][:3]} {dt.strftime('%H:%M')}"
+    except Exception:
+        return 'غير محدد'
+
+def format_relative_time(value):
+    """Format datetime as relative time: 'منذ 5 دقائق', 'منذ ساعتين', etc."""
+    if not value or value == 'None':
+        return 'غير محدد'
+    
+    try:
+        if isinstance(value, str):
+            if 'T' in value:
+                dt = datetime.fromisoformat(value.replace('Z', '+00:00'))
+            else:
+                dt = datetime.strptime(value[:16], '%Y-%m-%d %H:%M')
+        elif isinstance(value, datetime):
+            dt = value
+        else:
+            return 'غير محدد'
+        
+        now = datetime.now()
+        diff = now - dt
+        
+        seconds = diff.total_seconds()
+        
+        if seconds < 60:
+            return 'الآن'
+        elif seconds < 3600:  # Less than 1 hour
+            minutes = int(seconds / 60)
+            if minutes == 1:
+                return 'منذ دقيقة'
+            elif minutes == 2:
+                return 'منذ دقيقتين'
+            elif minutes <= 10:
+                return f'منذ {minutes} دقائق'
+            else:
+                return f'منذ {minutes} دقيقة'
+        elif seconds < 86400:  # Less than 1 day
+            hours = int(seconds / 3600)
+            if hours == 1:
+                return 'منذ ساعة'
+            elif hours == 2:
+                return 'منذ ساعتين'
+            elif hours <= 10:
+                return f'منذ {hours} ساعات'
+            else:
+                return f'منذ {hours} ساعة'
+        elif seconds < 604800:  # Less than 1 week
+            days = int(seconds / 86400)
+            if days == 1:
+                return 'منذ يوم'
+            elif days == 2:
+                return 'منذ يومين'
+            elif days <= 10:
+                return f'منذ {days} أيام'
+            else:
+                return f'منذ {days} يوم'
+        else:
+            # For older dates, show compact format
+            return format_compact_datetime(value)
+    except Exception:
+        return 'غير محدد'
+
 app.mount("/static", StaticFiles(directory="dev_platform/web/static"), name="static")
 
 
 # Initialize authentication on startup
 @app.on_event("startup")
 async def startup_event():
+    # Register custom Jinja2 filters
+    templates.env.filters['compact_datetime'] = format_compact_datetime
+    templates.env.filters['relative_time'] = format_relative_time
+    
     """Initialize authentication system on startup"""
     secrets_mgr = get_secrets_manager()
     
@@ -175,14 +268,14 @@ async def login(
         # Create CSRF token
         csrf_token = auth_mgr.jwt_manager.create_csrf_token()
         
-        # Set HttpOnly cookie with access token
+        # Set HttpOnly cookie with access token (7 days)
         response.set_cookie(
             key="access_token",
             value=access_token,
             httponly=True,
             secure=False,  # Set to True in production with HTTPS
             samesite="lax",
-            max_age=3600  # 1 hour
+            max_age=604800  # 7 days (7 * 24 * 60 * 60)
         )
         
         # Set CSRF token (NOT HttpOnly - needed by JavaScript)
@@ -192,7 +285,7 @@ async def login(
             httponly=False,
             secure=False,
             samesite="lax",
-            max_age=3600
+            max_age=604800  # 7 days
         )
         
         logger.info(f"User {username} logged in successfully")
@@ -315,6 +408,49 @@ async def get_agent_status(
     return coordinator.get_agent_registry()
 
 
+@app.get("/api/agents/partial", response_class=HTMLResponse)
+async def agents_partial(
+    request: Request,
+    coordinator = Depends(get_coordinator),
+    current_user: Dict = Depends(get_current_user)
+):
+    """Agents status HTML fragment for HTMX polling"""
+    agent_registry = coordinator.get_agent_registry()
+    
+    # Transform agent data for template
+    agents = []
+    for agent_id, agent_data in agent_registry.items():
+        status = agent_data.get('status', 'idle')
+        agents.append({
+            'id': agent_id,
+            'name': agent_data.get('name', agent_id),
+            'role': agent_data.get('role', 'Development Agent'),
+            'status_text': status.replace('_', ' ').title(),
+            'status_color': {
+                'active': 'success',
+                'idle': 'secondary',
+                'busy': 'warning',
+                'error': 'danger'
+            }.get(status, 'secondary'),
+            'icon': {
+                'frontend': 'palette',
+                'backend': 'server',
+                'database': 'database',
+                'devops': 'gear-wide-connected',
+                'testing': 'bug'
+            }.get(agent_data.get('type', 'general'), 'robot'),
+            'completed_tasks': agent_data.get('completed_tasks', 0),
+            'active_tasks': agent_data.get('active_tasks', 0),
+            'failed_tasks': agent_data.get('failed_tasks', 0),
+            'current_task': agent_data.get('current_task', '')
+        })
+    
+    return templates.TemplateResponse(
+        "partials/agents.html",
+        {"request": request, "agents": agents}
+    )
+
+
 @app.get("/", response_class=HTMLResponse)
 async def dashboard(
     request: Request,
@@ -340,6 +476,87 @@ async def dashboard(
     except:
         # Invalid token - show login page
         return templates.TemplateResponse("login.html", {"request": request})
+
+
+@app.get("/workflow/{workflow_id}", response_class=HTMLResponse)
+async def workflow_detail_page(
+    request: Request,
+    workflow_id: str,
+    access_token: Optional[str] = Cookie(None),
+    csrf_token: Optional[str] = Cookie(None)
+):
+    """Workflow detail page - requires authentication"""
+    if not access_token:
+        return RedirectResponse("/")
+    
+    try:
+        auth_mgr = get_auth_manager()
+        user = auth_mgr.verify_access_token(access_token)
+        
+        storage = get_ops_coordinator_agent().storage
+        workflow_data = await storage.get_workflow(workflow_id)
+        
+        if not workflow_data:
+            raise HTTPException(status_code=404, detail="Workflow not found")
+        
+        # Prepare workflow data for template
+        status_colors = {
+            'running': 'primary',
+            'completed': 'success',
+            'failed': 'danger',
+            'pending': 'warning',
+            'paused': 'secondary'
+        }
+        
+        type_names = {
+            'delivery_pipeline': 'خط التسليم',
+            'regression': 'اختبار الانحدار',
+            'maintenance': 'الصيانة',
+            'custom': 'مخصص'
+        }
+        
+        icons = {
+            'delivery_pipeline': 'arrow-repeat',
+            'regression': 'bug',
+            'maintenance': 'tools',
+            'custom': 'gear'
+        }
+        
+        workflow = {
+            'workflow_id': workflow_data.get('workflow_id', workflow_id),
+            'name': type_names.get(workflow_data.get('workflow_type', 'custom'), 'سير عمل'),
+            'description': workflow_data.get('user_request', 'لا يوجد وصف'),
+            'status_text': workflow_data.get('status', 'unknown').replace('_', ' ').title(),
+            'status_color': status_colors.get(workflow_data.get('status', 'pending'), 'secondary'),
+            'icon': icons.get(workflow_data.get('workflow_type', 'custom'), 'gear'),
+            'type_text': type_names.get(workflow_data.get('workflow_type', 'custom'), 'مخصص'),
+            'created_at': format_compact_datetime(workflow_data.get('created_at')),
+            'updated_at': format_compact_datetime(workflow_data.get('updated_at')),
+            'duration': workflow_data.get('duration', 'جاري الحساب...'),
+            'priority': workflow_data.get('priority', 'متوسط'),
+            'total_tasks': workflow_data.get('total_tasks', 0),
+            'completed_tasks': workflow_data.get('completed_tasks', 0),
+            'failed_tasks': workflow_data.get('failed_tasks', 0),
+            'success_rate': int((workflow_data.get('completed_tasks', 0) / max(workflow_data.get('total_tasks', 1), 1)) * 100),
+            'logs': workflow_data.get('logs', 'لا توجد سجلات متاحة'),
+            'timeline': [
+                {'title': 'تم إنشاء سير العمل', 'description': 'تم إنشاء سير العمل بنجاح', 'time': format_compact_datetime(workflow_data.get('created_at')), 'color': 'primary'},
+                {'title': 'بدأ التنفيذ', 'description': 'بدأ تنفيذ المهام', 'time': format_compact_datetime(workflow_data.get('started_at')), 'color': 'info'},
+            ],
+            'related': []
+        }
+        
+        return templates.TemplateResponse("workflow_detail.html", {
+            "request": request,
+            "workflow": workflow,
+            "user": user,
+            "csrf_token": csrf_token or ""
+        })
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error loading workflow detail: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @app.get("/favicon.ico")

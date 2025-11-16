@@ -177,3 +177,28 @@ def mock_litellm_completion():
         return response
     
     return create_response
+
+
+@pytest.fixture
+def test_client():
+    """FastAPI TestClient for API testing without external server"""
+    from fastapi.testclient import TestClient
+    from dev_platform.web.api_server import app
+    
+    return TestClient(app)
+
+
+@pytest.fixture
+def authenticated_client(test_client):
+    """FastAPI TestClient with valid auth token"""
+    # Login to get token
+    response = test_client.post(
+        "/api/auth/login",
+        data={"username": "admin", "password": "admin"}  # Default credentials
+    )
+    
+    if response.status_code == 200:
+        token = response.json().get("access_token")
+        test_client.headers = {"Authorization": f"Bearer {token}"}
+    
+    return test_client

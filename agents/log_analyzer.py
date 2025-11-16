@@ -71,8 +71,8 @@ class LogAnalyzer:
             for root, dirs, files in os.walk(directory):
                 for file in files:
                     if file.endswith('.log'):
-                        # استبعاد notification_system.log لمنع الحلقة اللانهائية
-                        if file == 'notification_system.log':
+                        # استبعاد السجلات التي قد تسبب حلقة لا نهائية
+                        if file in ['notification_system.log', 'log_analyzer.log']:
                             continue
                         file_path = os.path.join(root, file)
                         self._analyze_file(file_path)

@@ -24,8 +24,8 @@ pwd_context = CryptContext(
 # JWT Configuration
 JWT_SECRET_KEY = None  # Will be initialized from SecretsManager
 JWT_ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60  # 1 hour
-REFRESH_TOKEN_EXPIRE_DAYS = 7
+ACCESS_TOKEN_EXPIRE_MINUTES = 10080  # 7 days (7 * 24 * 60)
+REFRESH_TOKEN_EXPIRE_DAYS = 30
 
 
 class JWTManager:
@@ -190,7 +190,7 @@ class AuthManager:
         Supports both email-based login (database) and legacy admin login
         Returns: JWT token if successful, None otherwise
         """
-        user_data = None
+        token_data = None
         
         # Try database authentication first (email-based)
         if "@" in username:
@@ -202,6 +202,8 @@ class AuthManager:
                     "email": user_data["email"],
                     "role": user_data["role"]
                 }
+            else:
+                return None
         # Fallback to legacy admin login (for backward compatibility)
         elif username == "admin" and self.verify_admin_password(password):
             token_data = {
@@ -210,6 +212,10 @@ class AuthManager:
                 "role": "admin"
             }
         else:
+            return None
+        
+        # If authentication failed, return None
+        if not token_data:
             return None
         
         # Create JWT token

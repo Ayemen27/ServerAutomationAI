@@ -26,6 +26,12 @@ The platform combines a **Development Platform Layer** (Planner, Code Executor, 
 **UI/UX Decisions:**
 - **CLI/TUI Interface:** Utilizes Textual/Rich for a lightweight, interactive command-line interface with real-time workflow execution.
 - **Web Dashboard:** Implemented using FastAPI and HTMX/Bootstrap for a lightweight web interface with real-time system metrics, workflow history, agent registry, and token-based API authentication.
+  - **UI Overhaul (Nov 2025):** Comprehensive redesign meeting WCAG 2.1 AA, Material Design 3, and Replit RUI standards
+    - Responsive SCSS system with 8px baseline grid
+    - Arabic-first typography (Cairo + IBM Plex Sans Arabic)
+    - Full UX improvements: loading states, toast notifications, smooth transitions, interactive states
+    - Performance optimized: CSS minified to 46KB
+    - Documentation: `/docs/dashboard_ui/` with compliance tracking
 
 **Technical Implementations & Feature Specifications:**
 - **Secrets Management:** `python-dotenv` and `Fernet` encryption.

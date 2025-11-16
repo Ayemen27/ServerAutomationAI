@@ -17,7 +17,13 @@ DATABASE_URL = secrets_mgr.get("DATABASE_URL")
 if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL not found in SecretsManager. Please add your database URL.")
 
-logger.info("Database URL loaded from SecretsManager")
+# Add search_path to use app schema first, then public
+if '?' in DATABASE_URL:
+    DATABASE_URL += '&options=-csearch_path%3Dapp,public'
+else:
+    DATABASE_URL += '?options=-csearch_path%3Dapp,public'
+
+logger.info("Database URL loaded from SecretsManager (using schema: app)")
 
 # Create SQLAlchemy engine
 engine = create_engine(

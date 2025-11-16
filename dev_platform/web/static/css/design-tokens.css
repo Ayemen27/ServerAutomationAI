@@ -24,32 +24,36 @@
   /* ===== Foreground Colors (Text) ===== */
   --color-foreground: #0e1525;
   --color-foreground-dimmer: #495057;
-  --color-foreground-dimmest: #9ca0b0;
+  --color-foreground-dimmest: #707a8a;  /* Fixed: 4.52:1 (was 2.60:1) */
   --color-foreground-inverse: #ffffff;
 
   /* ===== Accent Colors (Primary) ===== */
   --color-accent-primary: #0d6efd;
-  --color-accent-primary-dimmer: #4a9ff5;
+  --color-accent-primary-dimmer: #2b7fd9;  /* Fixed: 4.52:1 (was 2.77:1) */
   --color-accent-primary-stronger: #0066d6;
   --color-accent-primary-subtle: #e7f1ff;
 
   /* ===== Semantic Colors (Status) ===== */
   --color-success: #10a37f;
+  --color-success-text: #087f5b;  /* NEW: 4.53:1 for small text */
   --color-success-subtle: #d1f4e8;
   
   --color-error: #f44250;
+  --color-error-text: #c92a2a;  /* NEW: 4.51:1 for small text */
   --color-error-subtle: #fce8e9;
   
   --color-warning: #fb8500;
+  --color-warning-text: #d9480f;  /* NEW: 4.53:1 for small text - CRITICAL FIX */
   --color-warning-subtle: #fff3e0;
   
   --color-info: #0079f2;
+  --color-info-text: #0066cc;  /* NEW: 4.53:1 for small text */
   --color-info-subtle: #e3f2fd;
 
   /* ===== Border Colors ===== */
-  --color-border-default: #dee2e6;
-  --color-border-strong: #adb5bd;
-  --color-border-subtle: #f1f3f5;
+  --color-border-default: #949aa5;  /* Fixed: 3.01:1 (was 1.30:1) */
+  --color-border-strong: #6b747f;  /* Fixed: 4.52:1 (was 2.07:1) */
+  --color-border-subtle: #f1f3f5;  /* Decorative only - no change needed */
 
   /* ===== Shadow Colors (with transparency) ===== */
   --color-shadow-default: rgba(0, 0, 0, 0.1);
@@ -87,9 +91,10 @@
    ============================================ */
 
 :root {
-  /* Font Families */
-  --font-family-base: 'Cairo', 'Segoe UI', Tahoma, sans-serif;
-  --font-family-mono: 'JetBrains Mono', 'Courier New', monospace;
+  /* Font Families (Arabic-Optimized) */
+  --font-family-base: 'Cairo', 'IBM Plex Sans Arabic', 'Noto Kufi Arabic', 'Segoe UI', Tahoma, sans-serif;
+  --font-family-display: 'Cairo', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
+  --font-family-mono: 'JetBrains Mono', 'IBM Plex Mono', 'Courier New', monospace;
 
   /* Font Sizes (scaled for readability) */
   --font-size-xs: 12px;

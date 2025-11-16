@@ -957,16 +957,18 @@ class WorkflowStorage:
     # ========== Helper Methods ==========
     
     def _row_to_workflow(self, row: aiosqlite.Row) -> Dict:
-        """Convert database row to workflow dict"""
+        """Convert database row to workflow dict with safe defaults for NULL values"""
+        created_at = row["created_at"] or row["started_at"] or datetime.now().isoformat()
+        
         return {
             "workflow_id": row["workflow_id"],
             "workflow_type": row["workflow_type"],
             "status": row["status"],
-            "project_name": row["project_name"],
+            "project_name": row["project_name"] or "غير متوفر",
             "user_request": row["user_request"],
             "parameters": self._safe_json_loads(row["parameters"]),
             "auto_execute": bool(row["auto_execute"]),
-            "created_at": row["created_at"],
+            "created_at": created_at,
             "queued_at": row["queued_at"],
             "started_at": row["started_at"],
             "paused_at": row["paused_at"],
