@@ -99,8 +99,9 @@
     max-width: 720px;
   }
 
+  /* Tablet: Keep 2 columns (not 3) */
   .metrics-grid {
-    grid-template-columns: repeat(3, 1fr); /* 3 columns */
+    grid-template-columns: repeat(2, 1fr); /* 2 columns for tablets */
   }
 
   .hide-md {
@@ -121,13 +122,18 @@
 }
 
 /* ============================================
-   LG - Large Devices (≥992px)
+   LG - Large Devices (≥993px)
    أجهزة كبيرة - شاشات مكتبية صغيرة
    ============================================ */
 
-@media (min-width: 992px) {
+@media (min-width: 993px) {
   .container-responsive {
     max-width: 960px;
+  }
+
+  /* Desktop: Now upgrade to 3 columns */
+  .metrics-grid {
+    grid-template-columns: repeat(3, 1fr); /* 3 columns for desktop ≥993px */
   }
 
   .hide-lg {
@@ -226,7 +232,7 @@
 }
 
 /* Increase padding on desktop */
-@media (min-width: 992px) {
+@media (min-width: 993px) {
   .card {
     padding: var(--spacing-5);
   }
@@ -293,7 +299,7 @@
    LANDSCAPE ORIENTATION
    ============================================ */
 
-@media (max-width: 991px) and (orientation: landscape) {
+@media (max-width: 992px) and (orientation: landscape) {
   /* Optimize for landscape mobile/tablet */
   .metrics-grid {
     grid-template-columns: repeat(2, 1fr);

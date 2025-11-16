@@ -124,13 +124,13 @@ xxl: 1400px - Extra Extra Large (شاشات كبيرة)
 /* Mobile (0-575px) */
 .metrics-grid { grid-template-columns: 1fr; }
 
-/* Tablet (576-767px) */
+/* Tablet (576-992px) */
 @media (min-width: 576px) {
   .metrics-grid { grid-template-columns: repeat(2, 1fr); }
 }
 
-/* Desktop (≥768px) */
-@media (min-width: 768px) {
+/* Desktop (≥993px) */
+@media (min-width: 993px) {
   .metrics-grid { grid-template-columns: repeat(3, 1fr); }
 }
 ```
