@@ -714,7 +714,12 @@ Frontend closes SSE connection
 Refresh release list
 ```
 
-### 3.2 RollbackService Implementation
+### 3.2 RollbackService Implementation (مع Shared State)
+
+**مهم:** نستخدم DB لتخزين الحالة، ليس instance memory، لأن:
+- Background task والـ SSE endpoint يستخدمان instances مختلفة
+- الحالة يجب أن تكون مشتركة بينهما
+- DB يوفر persistence في حالة restart
 
 ```python
 # dev_platform/services/rollback_service.py
@@ -728,7 +733,6 @@ import json
 class RollbackService:
     def __init__(self, db_session):
         self.db = db_session
-        self._rollback_states = {}  # Track rollback progress
     
     def list_releases(self) -> List[dict]:
         """List all releases from database"""
@@ -749,23 +753,28 @@ class RollbackService:
         ]
     
     async def execute_rollback(self, tag: str, rollback_id: str) -> dict:
-        """Execute rollback and update progress state"""
-        from dev_platform.web.models.bridge_models import ReleaseInfo
+        """Execute rollback and update progress state in DB"""
+        from dev_platform.web.models.bridge_models import ReleaseInfo, RollbackProgress
         
-        # Initialize state
-        self._rollback_states[rollback_id] = {
-            'status': 'in_progress',
-            'step': 'validating',
-            'percentage': 0
-        }
+        # STEP 1: Create progress record in DB
+        progress = RollbackProgress(
+            rollback_id=rollback_id,
+            tag=tag,
+            status='in_progress',
+            step='validating',
+            message='Initializing rollback...',
+            percentage=0,
+            started_at=datetime.now()
+        )
+        self.db.add(progress)
+        self.db.commit()
         
         try:
-            # STEP 1: Validate
-            self._rollback_states[rollback_id].update({
-                'step': 'validating',
-                'message': 'Validating release...',
-                'percentage': 10
-            })
+            # STEP 2: Validate
+            progress.step = 'validating'
+            progress.message = 'Validating release...'
+            progress.percentage = 10
+            self.db.commit()
             
             target_release = self.db.query(ReleaseInfo).filter_by(tag=tag).first()
             if not target_release:
@@ -773,24 +782,22 @@ class RollbackService:
             
             current_release = self.db.query(ReleaseInfo).filter_by(is_active=True).first()
             
-            # STEP 2: Execute CLI rollback
-            self._rollback_states[rollback_id].update({
-                'step': 'executing',
-                'message': f'Rolling back to {tag}...',
-                'percentage': 40
-            })
+            # STEP 3: Execute CLI rollback
+            progress.step = 'executing'
+            progress.message = f'Rolling back to {tag}...'
+            progress.percentage = 40
+            self.db.commit()
             
             success = await asyncio.to_thread(
                 rollback.run_rollback,
                 release=tag
             )
             
-            # STEP 3: Update database
-            self._rollback_states[rollback_id].update({
-                'step': 'updating_db',
-                'message': 'Updating database...',
-                'percentage': 80
-            })
+            # STEP 4: Update database
+            progress.step = 'updating_db'
+            progress.message = 'Updating database...'
+            progress.percentage = 80
+            self.db.commit()
             
             if success:
                 if current_release:
@@ -800,17 +807,16 @@ class RollbackService:
                 target_release.rollback_count += 1
                 target_release.last_rollback_at = datetime.now()
                 
-                self.db.commit()
+                # STEP 5: Mark complete
+                progress.status = 'success'
+                progress.step = 'complete'
+                progress.message = 'Rollback successful'
+                progress.percentage = 100
+                progress.completed_at = datetime.now()
+                progress.previous_tag = current_release.tag if current_release else None
+                progress.current_tag = tag
                 
-                # STEP 4: Complete
-                self._rollback_states[rollback_id].update({
-                    'status': 'success',
-                    'step': 'complete',
-                    'message': 'Rollback successful',
-                    'percentage': 100,
-                    'previous_tag': current_release.tag if current_release else None,
-                    'current_tag': tag
-                })
+                self.db.commit()
                 
                 return {
                     "success": True,
@@ -821,22 +827,66 @@ class RollbackService:
                 raise Exception("CLI rollback failed")
                 
         except Exception as e:
-            self._rollback_states[rollback_id].update({
-                'status': 'failed',
-                'message': str(e),
-                'percentage': 0
-            })
+            progress.status = 'failed'
+            progress.message = str(e)
+            progress.percentage = 0
+            progress.completed_at = datetime.now()
+            self.db.commit()
             raise
     
     def get_rollback_state(self, rollback_id: str) -> dict:
-        """Get current rollback state for streaming"""
-        return self._rollback_states.get(rollback_id, {
-            'status': 'unknown',
-            'message': 'Rollback not found'
-        })
+        """Get current rollback state from DB for streaming"""
+        from dev_platform.web.models.bridge_models import RollbackProgress
+        
+        progress = self.db.query(RollbackProgress).filter_by(
+            rollback_id=rollback_id
+        ).first()
+        
+        if not progress:
+            return {
+                'status': 'unknown',
+                'message': 'Rollback not found'
+            }
+        
+        return {
+            'status': progress.status,
+            'step': progress.step,
+            'message': progress.message,
+            'percentage': progress.percentage,
+            'previous_tag': progress.previous_tag,
+            'current_tag': progress.current_tag
+        }
 ```
 
-### 3.3 Rollback API with SSE
+### 3.3 Rollback Database Model (لتخزين الحالة)
+
+```python
+# dev_platform/web/models/bridge_models.py
+
+class RollbackProgress(Base):
+    """Track rollback progress for SSE streaming"""
+    __tablename__ = 'rollback_progress'
+    
+    id = Column(Integer, primary_key=True)
+    rollback_id = Column(String(36), unique=True, index=True)
+    tag = Column(String(100))
+    status = Column(String(20))  # in_progress, success, failed
+    step = Column(String(50))    # validating, executing, updating_db, complete
+    message = Column(Text)
+    percentage = Column(Integer, default=0)
+    previous_tag = Column(String(100), nullable=True)
+    current_tag = Column(String(100), nullable=True)
+    started_at = Column(DateTime)
+    completed_at = Column(DateTime, nullable=True)
+```
+
+**Migration:**
+```bash
+alembic revision --autogenerate -m "Add rollback_progress table"
+alembic upgrade head
+```
+
+### 3.4 Rollback API with SSE
 
 ```python
 # dev_platform/web/routes/bridge.py
@@ -846,18 +896,18 @@ from fastapi.responses import StreamingResponse
 import uuid
 
 @router.post("/api/bridge/rollback/{tag}")
-async def rollback(
+async def start_rollback(
     tag: str,
     background_tasks: BackgroundTasks,
     user = Depends(get_current_user),
     db = Depends(get_db)
 ):
-    """Start rollback in background"""
+    """Start rollback in background and return stream URL"""
     
     rollback_service = RollbackService(db)
     rollback_id = str(uuid.uuid4())
     
-    # Start rollback in background
+    # Start rollback in background (runs in separate instance)
     background_tasks.add_task(
         rollback_service.execute_rollback,
         tag,
@@ -876,20 +926,22 @@ async def rollback_stream(
     user = Depends(get_current_user),
     db = Depends(get_db)
 ):
-    """Stream rollback progress via SSE"""
+    """Stream rollback progress via SSE (reads from DB)"""
     
     rollback_service = RollbackService(db)
     
     async def event_generator():
+        # Poll DB for state changes
         while True:
+            # Get state from DB (shared across instances)
             state = rollback_service.get_rollback_state(rollback_id)
             
             if state.get('status') == 'in_progress':
                 # Send progress event
                 yield f"data: {json.dumps(state)}\n\n"
-                await asyncio.sleep(0.5)
+                await asyncio.sleep(0.5)  # Check DB every 500ms
             else:
-                # Send final event
+                # Send final event (success or failed)
                 yield f"event: complete\n"
                 yield f"data: {json.dumps(state)}\n\n"
                 break
@@ -898,9 +950,44 @@ async def rollback_stream(
         event_generator(),
         media_type="text/event-stream"
     )
+
+@router.get("/api/bridge/rollback/{rollback_id}/status")
+async def get_rollback_status(
+    rollback_id: str,
+    user = Depends(get_current_user),
+    db = Depends(get_db)
+):
+    """Get rollback status (للـ fallback polling)"""
+    
+    rollback_service = RollbackService(db)
+    state = rollback_service.get_rollback_state(rollback_id)
+    
+    return state
 ```
 
-### 3.4 Frontend Rollback with SSE
+**Event Schema:**
+```json
+{
+  "status": "in_progress|success|failed",
+  "step": "validating|executing|updating_db|complete",
+  "message": "Human-readable status message",
+  "percentage": 0-100,
+  "previous_tag": "release_20241115_120000",
+  "current_tag": "release_20241116_140000"
+}
+```
+
+**Lifecycle States:**
+```
+in_progress/validating (10%)
+  → in_progress/executing (40%)
+  → in_progress/updating_db (80%)
+  → success/complete (100%)
+  OR
+  → failed/* (0%)
+```
+
+### 3.5 Frontend Rollback with SSE + Fallback
 
 ```html
 <!-- Rollback button -->
@@ -933,7 +1020,7 @@ function confirmRollback(tag) {
     .then(res => res.json())
     .then(data => {
         if (data.rollback_id) {
-            startRollbackStream(data.stream_url);
+            startRollbackStream(data.stream_url, data.rollback_id);
         }
     })
     .catch(error => {
@@ -941,20 +1028,20 @@ function confirmRollback(tag) {
     });
 }
 
-function startRollbackStream(url) {
+function startRollbackStream(url, rollbackId) {
     const progressDiv = document.getElementById('rollback-progress');
     progressDiv.style.display = 'block';
     
     const eventSource = new EventSource(url);
     let lastUpdate = Date.now();
     
-    // Heartbeat check
+    // Heartbeat check - fallback to polling if SSE fails
     const heartbeat = setInterval(() => {
         if (Date.now() - lastUpdate > 10000) {
-            console.warn('SSE connection dead, closing');
+            console.warn('SSE connection dead, falling back to polling');
             eventSource.close();
             clearInterval(heartbeat);
-            showToast('Connection lost', 'error');
+            fallbackToRollbackPolling(rollbackId);
         }
     }, 5000);
     
@@ -969,27 +1056,78 @@ function startRollbackStream(url) {
         const data = JSON.parse(event.data);
         clearInterval(heartbeat);
         eventSource.close();
-        progressDiv.style.display = 'none';
-        
-        if (data.status === 'success') {
-            showToast(`Rolled back to ${data.current_tag}`, 'success');
-        } else {
-            showToast('Rollback failed: ' + data.message, 'error');
-        }
-        
-        // Refresh release list
-        htmx.trigger('#rollback-panel', 'refresh');
+        handleRollbackComplete(data);
     });
     
     eventSource.onerror = (error) => {
         console.error('SSE Error:', error);
         clearInterval(heartbeat);
         eventSource.close();
-        progressDiv.style.display = 'none';
-        showToast('Rollback connection error', 'error');
+        fallbackToRollbackPolling(rollbackId);
     };
 }
+
+function fallbackToRollbackPolling(rollbackId) {
+    console.log('Falling back to HTTP polling for rollback status');
+    
+    const pollInterval = setInterval(async () => {
+        try {
+            const response = await fetch(`/bridge/api/rollback/${rollbackId}/status`);
+            const data = await response.json();
+            
+            // Update UI
+            document.getElementById('rollback-message').textContent = 
+                data.message || 'Checking rollback status...';
+            document.getElementById('rollback-progress-fill').style.width = 
+                data.percentage + '%';
+            
+            // Check if complete
+            if (data.status !== 'in_progress') {
+                clearInterval(pollInterval);
+                handleRollbackComplete(data);
+            }
+        } catch (error) {
+            console.error('Polling error:', error);
+            clearInterval(pollInterval);
+            document.getElementById('rollback-progress').style.display = 'none';
+            showToast('Failed to get rollback status', 'error');
+        }
+    }, 2000);  // Poll every 2 seconds
+}
+
+function handleRollbackComplete(data) {
+    const progressDiv = document.getElementById('rollback-progress');
+    progressDiv.style.display = 'none';
+    
+    if (data.status === 'success') {
+        showToast(`Rolled back to ${data.current_tag}`, 'success');
+    } else {
+        showToast('Rollback failed: ' + data.message, 'error');
+    }
+    
+    // Refresh release list
+    htmx.trigger('#rollback-panel', 'refresh');
+}
 </script>
+```
+
+**Fallback Behavior Summary:**
+```
+SSE Connection
+    ↓
+If no update for 10s (heartbeat fails)
+    ↓
+Close SSE connection
+    ↓
+Start HTTP polling to `/api/bridge/rollback/{rollback_id}/status`
+    ↓
+Poll every 2s
+    ↓
+When status !== 'in_progress'
+    ↓
+Stop polling
+    ↓
+Show final result
 ```
 
 ---
