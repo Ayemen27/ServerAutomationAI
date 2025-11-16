@@ -14,8 +14,12 @@ import logging
 logger = logging.getLogger(__name__)
 
 # Password hashing context
-# Use bcrypt_sha256 to handle passwords longer than 72 bytes
-pwd_context = CryptContext(schemes=["bcrypt_sha256"], deprecated="auto")
+# Use argon2 (modern, secure, no length limits) or pbkdf2_sha256 as fallback
+pwd_context = CryptContext(
+    schemes=["argon2", "pbkdf2_sha256"],
+    deprecated="auto",
+    argon2__rounds=4
+)
 
 # JWT Configuration
 JWT_SECRET_KEY = None  # Will be initialized from SecretsManager
