@@ -73,12 +73,27 @@ async def startup_event():
     # Get or create admin password
     admin_password = secrets_mgr.get("DASHBOARD_ADMIN_PASSWORD")
     if not admin_password:
-        admin_password = secrets.token_urlsafe(16)
+        # Generate a shorter, easier to copy password
+        admin_password = secrets.token_urlsafe(12)
         secrets_mgr.set("DASHBOARD_ADMIN_PASSWORD", admin_password, encrypt=True)
-        logger.warning(
-            f"⚠️  DASHBOARD_ADMIN_PASSWORD auto-generated: {admin_password}\n"
-            "Please save this password securely. You'll need it to login."
-        )
+        print("\n" + "="*80)
+        print("🔐 DASHBOARD ADMIN CREDENTIALS")
+        print("="*80)
+        print(f"Username: admin")
+        print(f"Password: {admin_password}")
+        print("="*80)
+        print("⚠️  IMPORTANT: Save this password securely. You'll need it to login.")
+        print("="*80 + "\n")
+        logger.warning(f"Admin password auto-generated. See console output above.")
+    else:
+        print("\n" + "="*80)
+        print("🔐 DASHBOARD LOGIN")
+        print("="*80)
+        print(f"Username: admin")
+        print(f"Password: (stored in SecretsManager)")
+        print("="*80)
+        print("ℹ️  To view the password, check SecretsManager or logs from first startup")
+        print("="*80 + "\n")
     
     # Initialize auth manager
     init_auth_manager(jwt_secret, admin_password)
