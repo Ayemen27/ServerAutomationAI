@@ -6,9 +6,37 @@
 
 ---
 
-## 1. Git Status Polling Flow
+## 1. Git Status & Real-Time Strategy
 
-### 1.1 التدفق الكامل
+### 1.0 Hybrid Real-Time Strategy (القرار النهائي)
+
+**الاستراتيجية:**
+```
+Git Status Panel       → HTMX Polling (30s)    [Low-frequency, non-critical]
+File Changes Panel     → HTMX Polling (30s)    [Low-frequency, non-critical]
+Deployment Progress    → SSE Stream            [Critical, real-time]
+Rollback Progress      → SSE Stream            [Critical, real-time]
+Deployment History     → HTMX Polling (60s)    [Low-frequency]
+```
+
+**التبرير:**
+- **Polling** للتحديثات غير الحرجة: أبسط، أقل استهلاكاً للموارد، كافٍ لتحديثات كل 30 ثانية
+- **SSE** للعمليات الحرجة: تحديثات فورية خلال العملية، ضروري لـ deployment/rollback progress
+
+**لا توجد حاجة لـ SSE channel مشترك:**
+- كل deployment/rollback يفتح SSE connection خاص به
+- Connection ينغلق بعد انتهاء العملية
+- لا يوجد multiplexing - كل عملية منفصلة
+
+**Fallback Behavior:**
+```
+إذا فشل SSE:
+  1. Frontend يعرض رسالة "Connection lost"
+  2. يعود للـ polling للحصول على الحالة النهائية
+  3. يتحقق من DB لمعرفة حالة الـ deployment
+```
+
+### 1.1 Git Status Polling Flow
 
 ```
 User opens Bridge page
@@ -30,6 +58,12 @@ HTMX swaps content into #remote-updates
     ↓
 Schedule next poll in 30s (hx-trigger="every 30s")
 ```
+
+**لماذا Polling وليس SSE هنا؟**
+- Git status لا يتغير بسرعة (تحديثات كل 30 ثانية كافية)
+- Polling أبسط في التنفيذ والصيانة
+- يوفر موارد السيرفر (لا يوجد persistent connections)
+- سهل في التعافي من الأخطاء
 
 ### 1.2 الكود التنفيذي
 
@@ -85,10 +119,13 @@ class BridgeGitService:
         # Get current commit
         current_commit = self._get_current_commit()
         
+        # Get last fetch time from .git/FETCH_HEAD
+        last_fetch = self._get_last_fetch_time()
+        
         return GitStatus(
             branch=branch,
             remote_url=remote_url,
-            last_fetch=None,  # TODO: Track fetch time
+            last_fetch=last_fetch,
             ahead=ahead,
             behind=behind,
             has_changes=has_changes,
@@ -130,6 +167,17 @@ class BridgeGitService:
             text=True
         )
         return result.stdout.strip() if result.returncode == 0 else ""
+    
+    def _get_last_fetch_time(self) -> Optional[str]:
+        """Get last fetch time from .git/FETCH_HEAD"""
+        import os
+        from datetime import datetime
+        
+        fetch_head = os.path.join(self.repo_path, '.git', 'FETCH_HEAD')
+        if os.path.exists(fetch_head):
+            mtime = os.path.getmtime(fetch_head)
+            return datetime.fromtimestamp(mtime).isoformat()
+        return None
 ```
 
 #### API Endpoint
@@ -306,7 +354,8 @@ class DeploymentRecord(Base):
     duration_seconds = Column(Integer)
 ```
 
-#### Step 2: Deploy Service
+#### Step 2: Deploy Service (الخطوات الكاملة للتكامل مع CLI)
+
 ```python
 # dev_platform/services/deploy_service.py
 
@@ -315,6 +364,7 @@ from datetime import datetime
 from typing import Optional
 from bridge_tool.commands import push
 import json
+from pathlib import Path
 
 class DeployService:
     def __init__(self, db_session):
@@ -326,20 +376,21 @@ class DeployService:
         author: str,
         files: Optional[list] = None
     ) -> dict:
-        """Execute deployment and track progress"""
+        """Execute deployment - Full integration flow with CLI and DB"""
         
-        # Generate tag
+        # STEP 1: Generate tag
         tag = f"release_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
         
-        # Create DB record
-        from dev_platform.web.models.bridge_models import DeploymentRecord
+        # STEP 2: Create initial DB record (status: in_progress)
+        from dev_platform.web.models.bridge_models import DeploymentRecord, ReleaseInfo, FileChange
         deployment = DeploymentRecord(
             tag=tag,
             author=author,
             message=message,
             status='in_progress',
-            git_commit='pending',
-            git_branch='main'
+            git_commit='pending',  # Will be updated after CLI completes
+            git_branch='main',
+            timestamp=datetime.now()
         )
         self.db.add(deployment)
         self.db.commit()
@@ -348,7 +399,7 @@ class DeployService:
         start_time = datetime.now()
         
         try:
-            # Run deployment in thread pool
+            # STEP 3: Execute CLI push command (this creates report in bridge_reports/)
             success = await asyncio.to_thread(
                 push.run_push,
                 dry_run=False,
@@ -356,14 +407,47 @@ class DeployService:
                 skip_verify=False
             )
             
-            # Update record
+            # STEP 4: Parse CLI report to get actual deployment details
+            report_data = self._parse_latest_report()
+            
+            # STEP 5: Update deployment record with CLI results
             deployment.status = 'success' if success else 'failed'
             deployment.duration_seconds = (datetime.now() - start_time).seconds
+            deployment.git_commit = report_data.get('commit', 'unknown')
+            deployment.files_count = report_data.get('files_count', 0)
+            deployment.server_path = report_data.get('server_path', '')
             
-            # Parse report to get actual commit
-            report_file = self._find_latest_report()
-            if report_file:
-                deployment.git_commit = self._extract_commit_from_report(report_file)
+            # STEP 6: Create ReleaseInfo record (for rollback tracking)
+            release = ReleaseInfo(
+                tag=tag,
+                deployment_id=deployment_id,
+                created_at=datetime.now(),
+                deployed_at=datetime.now() if success else None,
+                is_active=success,  # Set as active if successful
+                server_path=report_data.get('server_path', f'/srv/ai_system/releases/{tag}'),
+                git_commit=deployment.git_commit,
+                rollback_count=0
+            )
+            self.db.add(release)
+            
+            # STEP 7: Deactivate previous release if this one succeeded
+            if success:
+                self.db.query(ReleaseInfo).filter(
+                    ReleaseInfo.is_active == True,
+                    ReleaseInfo.id != release.id
+                ).update({'is_active': False})
+            
+            # STEP 8: Store file changes
+            for file_info in report_data.get('files', []):
+                file_change = FileChange(
+                    deployment_id=deployment_id,
+                    file_path=file_info['path'],
+                    change_type=file_info['type'],
+                    additions=file_info.get('additions', 0),
+                    deletions=file_info.get('deletions', 0),
+                    staged=True
+                )
+                self.db.add(file_change)
             
             self.db.commit()
             
@@ -371,38 +455,64 @@ class DeployService:
                 "deployment_id": deployment_id,
                 "tag": tag,
                 "status": deployment.status,
-                "success": success
+                "success": success,
+                "git_commit": deployment.git_commit
             }
             
         except Exception as e:
+            # STEP 9: Handle failures
             deployment.status = 'failed'
             deployment.errors = str(e)
+            deployment.duration_seconds = (datetime.now() - start_time).seconds
             self.db.commit()
             raise
     
-    def _find_latest_report(self) -> Optional[str]:
-        """Find latest deployment report"""
-        import os
-        from pathlib import Path
-        
+    def _parse_latest_report(self) -> dict:
+        """Parse latest CLI deployment report and extract all data"""
         reports_dir = Path('bridge_reports')
         if not reports_dir.exists():
-            return None
+            return {}
         
+        # Find latest JSON report
         json_files = list(reports_dir.glob('deployment_*.json'))
         if not json_files:
-            return None
+            return {}
         
-        return str(max(json_files, key=os.path.getmtime))
-    
-    def _extract_commit_from_report(self, report_path: str) -> str:
-        """Extract commit hash from report"""
+        latest_report = max(json_files, key=lambda p: p.stat().st_mtime)
+        
         try:
-            with open(report_path, 'r') as f:
+            with open(latest_report, 'r') as f:
                 data = json.load(f)
-                return data.get('git', {}).get('commit', 'unknown')
-        except:
-            return 'unknown'
+                return {
+                    'commit': data.get('git', {}).get('commit', 'unknown'),
+                    'server_path': data.get('deployment', {}).get('path', ''),
+                    'files_count': len(data.get('files', [])),
+                    'files': data.get('files', [])
+                }
+        except Exception as e:
+            print(f"Error parsing report: {e}")
+            return {}
+```
+
+**تدفق البيانات الكامل:**
+```
+User clicks Deploy
+    ↓
+1. إنشاء سجل deployment (status: in_progress)
+    ↓
+2. استدعاء push.run_push() - ينشئ تقرير JSON في bridge_reports/
+    ↓
+3. قراءة التقرير وتحليله
+    ↓
+4. تحديث سجل deployment بالنتائج الفعلية
+    ↓
+5. إنشاء سجل ReleaseInfo (للـ rollback)
+    ↓
+6. تعطيل الـ release السابق
+    ↓
+7. حفظ تفاصيل الملفات في FileChange
+    ↓
+8. commit إلى DB
 ```
 
 #### Step 3: API with SSE
@@ -472,7 +582,8 @@ async def stream_deployment(
     )
 ```
 
-#### Step 4: Frontend Integration
+#### Step 4: Frontend Integration (مع SSE Fallback)
+
 ```html
 <!-- Deployment trigger -->
 <button
@@ -486,43 +597,90 @@ async def stream_deployment(
 </button>
 
 <div id="deploy-result"></div>
+<div id="deploy-progress" style="display:none;">
+    <div class="progress-bar">
+        <div class="progress-fill" id="progress-fill"></div>
+    </div>
+    <p id="progress-message">Deploying...</p>
+</div>
 
-<!-- SSE connection (activated after deploy starts) -->
+<!-- SSE connection with fallback -->
 <script>
 document.body.addEventListener('htmx:afterSwap', (event) => {
     if (event.detail.target.id === 'deploy-result') {
         const response = JSON.parse(event.detail.xhr.response);
         if (response.deployment_id) {
-            startProgressStream(response.stream_url);
+            startProgressStream(response.stream_url, response.deployment_id);
         }
     }
 });
 
-function startProgressStream(url) {
+function startProgressStream(url, deploymentId) {
+    const progressDiv = document.getElementById('deploy-progress');
+    progressDiv.style.display = 'block';
+    
     const eventSource = new EventSource(url);
+    let lastUpdate = Date.now();
+    
+    // Heartbeat check - fallback to polling if SSE fails
+    const heartbeat = setInterval(() => {
+        if (Date.now() - lastUpdate > 10000) {  // No update for 10s
+            console.warn('SSE connection seems dead, falling back to polling');
+            eventSource.close();
+            clearInterval(heartbeat);
+            fallbackToPolling(deploymentId);
+        }
+    }, 5000);
     
     eventSource.onmessage = (event) => {
+        lastUpdate = Date.now();
         const data = JSON.parse(event.data);
         document.getElementById('progress-message').textContent = data.message;
-        document.getElementById('progress-bar').style.width = data.percentage + '%';
+        document.getElementById('progress-fill').style.width = data.percentage + '%';
     };
     
     eventSource.addEventListener('complete', (event) => {
         const data = JSON.parse(event.data);
-        showToast(`Deployment ${data.status}: ${data.tag}`, data.status);
+        clearInterval(heartbeat);
         eventSource.close();
-        // Refresh deployment history
+        progressDiv.style.display = 'none';
+        showToast(`Deployment ${data.status}: ${data.tag}`, data.status);
+        // Refresh deployment history (polling)
         htmx.trigger('#deployment-history', 'refresh');
     });
+    
+    eventSource.onerror = (error) => {
+        console.error('SSE Error:', error);
+        clearInterval(heartbeat);
+        eventSource.close();
+        fallbackToPolling(deploymentId);
+    };
+}
+
+function fallbackToPolling(deploymentId) {
+    // Fall back to HTTP polling
+    const pollInterval = setInterval(async () => {
+        const response = await fetch(`/bridge/api/deployment/${deploymentId}/status`);
+        const data = await response.json();
+        
+        document.getElementById('progress-message').textContent = data.message || 'Checking status...';
+        
+        if (data.status !== 'in_progress') {
+            clearInterval(pollInterval);
+            document.getElementById('deploy-progress').style.display = 'none';
+            showToast(`Deployment ${data.status}`, data.status);
+            htmx.trigger('#deployment-history', 'refresh');
+        }
+    }, 2000);  // Poll every 2 seconds
 }
 </script>
 ```
 
 ---
 
-## 3. Rollback Flow
+## 3. Rollback Flow (مع SSE Progress)
 
-### 3.1 التدفق
+### 3.1 التدفق الكامل
 
 ```
 User selects release → Clicks "Rollback"
@@ -531,37 +689,46 @@ Confirmation modal appears
     ↓
 User confirms
     ↓
-POST /api/rollback/{tag}
+POST /api/bridge/rollback/{tag}
     ↓
 RollbackService.validate_rollback(tag)
     ├─→ Check release exists in DB
     ├─→ Check release exists on server (SSH)
     └─→ Return validation result
     ↓
+Start rollback in background
+    ↓
+Return rollback_id + stream_url
+    ↓
+Frontend opens SSE connection
+    ↓
 RollbackService.rollback_to(tag)
     ├─→ rollback.run_rollback(release=tag)
+    ├─→ Stream progress events via SSE
     ├─→ Update DB: previous_release.is_active = False
     ├─→ Update DB: new_release.is_active = True
-    └─→ Return result
+    └─→ Send 'complete' event via SSE
     ↓
-Return success/failure to frontend
+Frontend closes SSE connection
     ↓
 Refresh release list
 ```
 
-### 3.2 Implementation
+### 3.2 RollbackService Implementation
 
 ```python
 # dev_platform/services/rollback_service.py
 
-from typing import List, Optional
+from typing import List, Optional, Generator
 from datetime import datetime
 from bridge_tool.commands import rollback
 import asyncio
+import json
 
 class RollbackService:
     def __init__(self, db_session):
         self.db = db_session
+        self._rollback_states = {}  # Track rollback progress
     
     def list_releases(self) -> List[dict]:
         """List all releases from database"""
@@ -581,91 +748,301 @@ class RollbackService:
             for r in releases
         ]
     
-    async def rollback_to(self, tag: str) -> dict:
-        """Execute rollback to specific release"""
+    async def execute_rollback(self, tag: str, rollback_id: str) -> dict:
+        """Execute rollback and update progress state"""
         from dev_platform.web.models.bridge_models import ReleaseInfo
         
-        # Validate
-        target_release = self.db.query(ReleaseInfo).filter_by(tag=tag).first()
-        if not target_release:
-            raise ValueError(f"Release {tag} not found")
+        # Initialize state
+        self._rollback_states[rollback_id] = {
+            'status': 'in_progress',
+            'step': 'validating',
+            'percentage': 0
+        }
         
-        current_release = self.db.query(ReleaseInfo).filter_by(is_active=True).first()
-        
-        # Execute rollback via CLI
-        success = await asyncio.to_thread(
-            rollback.run_rollback,
-            release=tag
-        )
-        
-        if success:
-            # Update database
-            if current_release:
-                current_release.is_active = False
+        try:
+            # STEP 1: Validate
+            self._rollback_states[rollback_id].update({
+                'step': 'validating',
+                'message': 'Validating release...',
+                'percentage': 10
+            })
             
-            target_release.is_active = True
-            target_release.rollback_count += 1
-            target_release.last_rollback_at = datetime.now()
+            target_release = self.db.query(ReleaseInfo).filter_by(tag=tag).first()
+            if not target_release:
+                raise ValueError(f"Release {tag} not found")
             
-            self.db.commit()
+            current_release = self.db.query(ReleaseInfo).filter_by(is_active=True).first()
             
-            return {
-                "success": True,
-                "previous_tag": current_release.tag if current_release else None,
-                "current_tag": tag,
-                "message": "Rollback successful"
-            }
-        else:
-            return {
-                "success": False,
-                "message": "Rollback failed"
-            }
+            # STEP 2: Execute CLI rollback
+            self._rollback_states[rollback_id].update({
+                'step': 'executing',
+                'message': f'Rolling back to {tag}...',
+                'percentage': 40
+            })
+            
+            success = await asyncio.to_thread(
+                rollback.run_rollback,
+                release=tag
+            )
+            
+            # STEP 3: Update database
+            self._rollback_states[rollback_id].update({
+                'step': 'updating_db',
+                'message': 'Updating database...',
+                'percentage': 80
+            })
+            
+            if success:
+                if current_release:
+                    current_release.is_active = False
+                
+                target_release.is_active = True
+                target_release.rollback_count += 1
+                target_release.last_rollback_at = datetime.now()
+                
+                self.db.commit()
+                
+                # STEP 4: Complete
+                self._rollback_states[rollback_id].update({
+                    'status': 'success',
+                    'step': 'complete',
+                    'message': 'Rollback successful',
+                    'percentage': 100,
+                    'previous_tag': current_release.tag if current_release else None,
+                    'current_tag': tag
+                })
+                
+                return {
+                    "success": True,
+                    "previous_tag": current_release.tag if current_release else None,
+                    "current_tag": tag
+                }
+            else:
+                raise Exception("CLI rollback failed")
+                
+        except Exception as e:
+            self._rollback_states[rollback_id].update({
+                'status': 'failed',
+                'message': str(e),
+                'percentage': 0
+            })
+            raise
+    
+    def get_rollback_state(self, rollback_id: str) -> dict:
+        """Get current rollback state for streaming"""
+        return self._rollback_states.get(rollback_id, {
+            'status': 'unknown',
+            'message': 'Rollback not found'
+        })
 ```
 
----
-
-## 4. Real-Time Updates Strategy
-
-### 4.1 اختيار التقنية
-
-**الخيار الموصى به: Server-Sent Events (SSE)**
-
-**الأسباب:**
-- أبسط من WebSocket
-- مدعوم من HTMX بشكل native
-- كافٍ لتحديثات أحادية الاتجاه (server → client)
-- أخف على الموارد
-
-**متى نستخدم WebSocket:**
-- إذا احتجنا تحديثات ثنائية الاتجاه
-- إذا كان هناك عدد كبير من التحديثات في الثانية
-
-### 4.2 تنفيذ SSE
+### 3.3 Rollback API with SSE
 
 ```python
-from fastapi.responses import StreamingResponse
-import asyncio
+# dev_platform/web/routes/bridge.py
 
-@router.get("/api/events")
-async def events_stream(user = Depends(get_current_user)):
-    """Global events stream for all updates"""
+from fastapi import BackgroundTasks
+from fastapi.responses import StreamingResponse
+import uuid
+
+@router.post("/api/bridge/rollback/{tag}")
+async def rollback(
+    tag: str,
+    background_tasks: BackgroundTasks,
+    user = Depends(get_current_user),
+    db = Depends(get_db)
+):
+    """Start rollback in background"""
+    
+    rollback_service = RollbackService(db)
+    rollback_id = str(uuid.uuid4())
+    
+    # Start rollback in background
+    background_tasks.add_task(
+        rollback_service.execute_rollback,
+        tag,
+        rollback_id
+    )
+    
+    return {
+        "success": True,
+        "rollback_id": rollback_id,
+        "stream_url": f"/bridge/api/rollback-stream?rollback_id={rollback_id}"
+    }
+
+@router.get("/api/bridge/rollback-stream")
+async def rollback_stream(
+    rollback_id: str,
+    user = Depends(get_current_user),
+    db = Depends(get_db)
+):
+    """Stream rollback progress via SSE"""
+    
+    rollback_service = RollbackService(db)
     
     async def event_generator():
         while True:
-            # Check for new deployments
-            # Check for new commits
-            # Check for status changes
+            state = rollback_service.get_rollback_state(rollback_id)
             
-            yield f"event: status_update\n"
-            yield f"data: {json.dumps({'type': 'git_status', 'has_changes': True})}\n\n"
-            
-            await asyncio.sleep(5)  # Poll every 5 seconds
+            if state.get('status') == 'in_progress':
+                # Send progress event
+                yield f"data: {json.dumps(state)}\n\n"
+                await asyncio.sleep(0.5)
+            else:
+                # Send final event
+                yield f"event: complete\n"
+                yield f"data: {json.dumps(state)}\n\n"
+                break
     
     return StreamingResponse(
         event_generator(),
         media_type="text/event-stream"
     )
 ```
+
+### 3.4 Frontend Rollback with SSE
+
+```html
+<!-- Rollback button -->
+<button
+    onclick="confirmRollback('{{ release.tag }}')"
+    class="btn btn-warning btn-sm"
+>
+    Rollback
+</button>
+
+<div id="rollback-progress" style="display:none;">
+    <div class="progress-bar">
+        <div class="progress-fill" id="rollback-progress-fill"></div>
+    </div>
+    <p id="rollback-message">Rolling back...</p>
+</div>
+
+<script>
+function confirmRollback(tag) {
+    if (!confirm(`Are you sure you want to rollback to ${tag}?\n\nThis will switch the active release.`)) {
+        return;
+    }
+    
+    fetch(`/bridge/api/rollback/${tag}`, {
+        method: 'POST',
+        headers: {
+            'Authorization': 'Bearer ' + getAuthToken()
+        }
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.rollback_id) {
+            startRollbackStream(data.stream_url);
+        }
+    })
+    .catch(error => {
+        showToast('Rollback failed: ' + error, 'error');
+    });
+}
+
+function startRollbackStream(url) {
+    const progressDiv = document.getElementById('rollback-progress');
+    progressDiv.style.display = 'block';
+    
+    const eventSource = new EventSource(url);
+    let lastUpdate = Date.now();
+    
+    // Heartbeat check
+    const heartbeat = setInterval(() => {
+        if (Date.now() - lastUpdate > 10000) {
+            console.warn('SSE connection dead, closing');
+            eventSource.close();
+            clearInterval(heartbeat);
+            showToast('Connection lost', 'error');
+        }
+    }, 5000);
+    
+    eventSource.onmessage = (event) => {
+        lastUpdate = Date.now();
+        const data = JSON.parse(event.data);
+        document.getElementById('rollback-message').textContent = data.message;
+        document.getElementById('rollback-progress-fill').style.width = data.percentage + '%';
+    };
+    
+    eventSource.addEventListener('complete', (event) => {
+        const data = JSON.parse(event.data);
+        clearInterval(heartbeat);
+        eventSource.close();
+        progressDiv.style.display = 'none';
+        
+        if (data.status === 'success') {
+            showToast(`Rolled back to ${data.current_tag}`, 'success');
+        } else {
+            showToast('Rollback failed: ' + data.message, 'error');
+        }
+        
+        // Refresh release list
+        htmx.trigger('#rollback-panel', 'refresh');
+    });
+    
+    eventSource.onerror = (error) => {
+        console.error('SSE Error:', error);
+        clearInterval(heartbeat);
+        eventSource.close();
+        progressDiv.style.display = 'none';
+        showToast('Rollback connection error', 'error');
+    };
+}
+</script>
+```
+
+---
+
+## 4. Real-Time Updates Strategy
+
+### 4.1 القرار النهائي: Hybrid Approach
+
+**للتحديثات الدورية (Git Status): HTMX Polling**
+- Polling كل 30 ثانية للـ Git status
+- خفيف وكافٍ للتحديثات غير الحرجة
+- يعمل مع HTMX out of the box
+
+**للعمليات طويلة المدى (Deployment): SSE**
+- Server-Sent Events للـ deployment progress
+- Real-time updates خلال العملية
+- أبسط من WebSocket
+
+### 4.2 تنفيذ Git Status Polling
+
+```html
+<!-- Auto-refresh every 30 seconds -->
+<div 
+    id="remote-updates" 
+    hx-get="/bridge/api/status"
+    hx-trigger="load, every 30s"
+    hx-swap="innerHTML"
+>
+    <!-- Status content will be loaded here -->
+</div>
+```
+
+### 4.3 تنفيذ SSE للـ Deployment (فقط للعمليات طويلة المدى)
+
+**متى نستخدم SSE:**
+- Deployment progress (30-120 ثانية)
+- Rollback progress (10-30 ثانية)
+
+**متى لا نستخدم SSE:**
+- Git status updates (polling كافٍ)
+- File changes updates (polling كافٍ)
+- Deployment history (polling كافٍ)
+
+**Implementation (Per-Operation SSE):**
+
+لا يوجد global `/api/events` endpoint. كل عملية لها SSE endpoint خاص بها:
+- `/api/bridge/stream?deployment_id={id}` للـ deployment
+- `/api/bridge/rollback-stream?tag={tag}` للـ rollback
+
+كل connection:
+1. يفتح عند بدء العملية
+2. يرسل progress updates
+3. ينغلق عند انتهاء العملية أو فشلها
 
 ---
 
@@ -797,60 +1174,170 @@ def test_deploy_endpoint(client: TestClient, auth_headers):
 
 ## 7. Monitoring & Telemetry
 
-### 7.1 Metrics to Track
+### 7.1 Metrics Implementation (خطة كاملة)
 
 ```python
 # dev_platform/monitoring/bridge_metrics.py
 
-from prometheus_client import Counter, Histogram
+from prometheus_client import Counter, Histogram, Gauge
+import time
 
 # Deployment metrics
 deployments_total = Counter(
     'bridge_deployments_total',
     'Total number of deployments',
-    ['status']  # success, failed
+    ['status', 'author']  # success, failed, cancelled
 )
 
 deployment_duration = Histogram(
     'bridge_deployment_duration_seconds',
-    'Deployment duration in seconds'
+    'Deployment duration in seconds',
+    buckets=[10, 30, 60, 120, 300, 600]  # 10s to 10m
 )
 
 # Rollback metrics
 rollbacks_total = Counter(
     'bridge_rollbacks_total',
     'Total number of rollbacks',
-    ['status']
+    ['status', 'from_tag', 'to_tag']
 )
 
-# Usage in DeployService
-async def execute_deployment(self, message, author):
-    start_time = time.time()
-    
-    try:
-        result = await self._do_deployment(message, author)
-        deployments_total.labels(status='success').inc()
-        return result
-    except Exception as e:
-        deployments_total.labels(status='failed').inc()
-        raise
-    finally:
-        duration = time.time() - start_time
-        deployment_duration.observe(duration)
+rollback_duration = Histogram(
+    'bridge_rollback_duration_seconds',
+    'Rollback duration in seconds'
+)
+
+# Git operations
+git_operations = Counter(
+    'bridge_git_operations_total',
+    'Git operations (fetch, pull, push)',
+    ['operation', 'status']
+)
+
+# Active releases
+active_releases = Gauge(
+    'bridge_active_releases',
+    'Number of releases on server'
+)
+
+# Integration in DeployService
+class DeployService:
+    async def execute_deployment(self, message, author, files=None):
+        start_time = time.time()
+        status = 'failed'
+        
+        try:
+            result = await self._do_deployment(message, author, files)
+            status = result['status']
+            deployments_total.labels(status=status, author=author).inc()
+            return result
+        except Exception as e:
+            deployments_total.labels(status='failed', author=author).inc()
+            raise
+        finally:
+            duration = time.time() - start_time
+            deployment_duration.observe(duration)
+
+# Expose metrics endpoint
+from fastapi import APIRouter
+from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
+from starlette.responses import Response
+
+metrics_router = APIRouter()
+
+@metrics_router.get("/metrics")
+async def metrics():
+    """Prometheus metrics endpoint"""
+    return Response(
+        content=generate_latest(),
+        media_type=CONTENT_TYPE_LATEST
+    )
 ```
 
-### 7.2 Logging
+### 7.2 Structured Logging
 
 ```python
+# dev_platform/logging_config.py
+
 import logging
+import json
+from datetime import datetime
 
-logger = logging.getLogger('bridge_tool')
+class StructuredLogger:
+    def __init__(self, name):
+        self.logger = logging.getLogger(name)
+        self.logger.setLevel(logging.INFO)
+        
+        # Console handler
+        handler = logging.StreamHandler()
+        handler.setFormatter(JsonFormatter())
+        self.logger.addHandler(handler)
+    
+    def log_deployment(self, event, deployment_id, **kwargs):
+        self.logger.info('deployment_event', extra={
+            'event': event,
+            'deployment_id': deployment_id,
+            'timestamp': datetime.now().isoformat(),
+            **kwargs
+        })
 
-# في DeployService
-logger.info(f"Starting deployment: {message} by {author}")
-logger.debug(f"Deployment plan: {plan}")
-logger.info(f"Deployment {deployment_id} completed: {status}")
-logger.error(f"Deployment {deployment_id} failed: {error}", exc_info=True)
+class JsonFormatter(logging.Formatter):
+    def format(self, record):
+        log_data = {
+            'timestamp': datetime.now().isoformat(),
+            'level': record.levelname,
+            'logger': record.name,
+            'message': record.getMessage(),
+        }
+        if hasattr(record, 'extra'):
+            log_data.update(record.extra)
+        return json.dumps(log_data)
+
+# Usage in DeployService
+logger = StructuredLogger('bridge_tool.deploy')
+
+logger.log_deployment('started', deployment_id, author=author, message=message)
+logger.log_deployment('cli_invoked', deployment_id, command='push.run_push')
+logger.log_deployment('completed', deployment_id, status='success', duration=45)
+logger.log_deployment('failed', deployment_id, error=str(e))
+```
+
+### 7.3 Health Check Endpoint
+
+```python
+# dev_platform/web/routes/bridge.py
+
+@router.get("/health")
+async def health_check():
+    """Health check for bridge tool functionality"""
+    
+    checks = {
+        'git_available': False,
+        'database_accessible': False,
+        'ssh_connection': False
+    }
+    
+    try:
+        # Check Git
+        git_service = BridgeGitService()
+        checks['git_available'] = git_service.git_manager.check_git_available()
+        
+        # Check DB
+        from dev_platform.web.models.bridge_models import DeploymentRecord
+        db.query(DeploymentRecord).first()
+        checks['database_accessible'] = True
+        
+        # Check SSH (optional)
+        # ... SSH connection test ...
+        
+    except Exception as e:
+        return {"status": "unhealthy", "checks": checks, "error": str(e)}
+    
+    all_healthy = all(checks.values())
+    return {
+        "status": "healthy" if all_healthy else "degraded",
+        "checks": checks
+    }
 ```
 
 ---

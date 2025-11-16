@@ -416,6 +416,35 @@ assert deployment.message == "Test deployment"
 
 ---
 
+#### Task 3.6: SSE Wiring for Operations
+**المسؤول:** Backend + Frontend  
+**المدة:** 4 ساعات  
+**المخرجات:**
+- [ ] Deployment SSE stream tested
+- [ ] Rollback SSE stream tested
+- [ ] Fallback to polling verified
+- [ ] Error handling tested
+
+**التبعيات:** Task 2.4, Task 3.4
+
+**معايير القبول:**
+- ✅ SSE connections تفتح وتنغلق بشكل صحيح
+- ✅ Progress updates تصل في real-time
+- ✅ Fallback يعمل عند فشل SSE
+- ✅ لا توجد memory leaks من unclosed connections
+
+**خطة الاختبار:**
+```
+1. Test normal deployment flow with SSE
+2. Test rollback flow with SSE
+3. Simulate SSE failure (kill connection)
+4. Verify fallback to polling works
+5. Test concurrent deployments
+6. Test connection timeout handling
+```
+
+---
+
 ### Sprint 3 Deliverables
 
 - ✅ Deployment history panel كامل
@@ -445,28 +474,121 @@ assert deployment.message == "Test deployment"
 
 ---
 
-#### Task 4.2: RTL Support
+#### Task 4.2: RTL Support (خطة تحقق قابلة للتنفيذ)
 **المسؤول:** Frontend Developer  
 **المدة:** 5 ساعات  
 **المخرجات:**
-- [ ] RTL CSS
-- [ ] Mirror icons حيث لازم
-- [ ] التخطيط يعمل في الاتجاهين
+- [ ] RTL CSS implemented
+- [ ] Mirror icons configured
+- [ ] Layout works in both directions
 
 **معايير القبول:** AC-5.1, AC-5.2, AC-5.3
 
+**خطة التنفيذ والتحقق:**
+
+1. **Enable RTL Mode:**
+```html
+<!-- Add to base template -->
+<html dir="{{ 'rtl' if lang == 'ar' else 'ltr' }}" lang="{{ lang }}">
+```
+
+2. **Use Logical Properties:**
+```scss
+// Replace directional properties
+.element {
+  // Bad: margin-left: 10px;
+  // Good:
+  margin-inline-start: 10px;
+  
+  // Bad: padding-right: 20px;
+  // Good:
+  padding-inline-end: 20px;
+}
+```
+
+3. **Icons to Mirror:**
+```scss
+// Arrows, chevrons, navigation icons
+.icon-arrow,
+.icon-chevron,
+.icon-next,
+.icon-back {
+  [dir="rtl"] & {
+    transform: scaleX(-1);
+  }
+}
+```
+
+4. **Testing Checklist:**
+```
+[ ] Switch language to Arabic
+[ ] Verify all panels flip correctly
+[ ] Verify text alignment (right-aligned)
+[ ] Verify icons mirrored where needed
+[ ] Verify no layout breaks
+[ ] Verify scrollbars on correct side
+[ ] Test all interactive elements
+[ ] Verify modals open from correct direction
+```
+
+5. **Visual Comparison:**
+```bash
+# Take screenshots
+- LTR mode (English)
+- RTL mode (Arabic)
+# Compare layouts - should be mirror images
+```
+
 ---
 
-#### Task 4.3: Accessibility Audit
+#### Task 4.3: Accessibility Audit (خطة تحقق قابلة للتنفيذ)
 **المسؤول:** Frontend Developer  
 **المدة:** 4 ساعات  
 **المخرجات:**
-- [ ] WCAG 2.1 AA compliance
-- [ ] Keyboard navigation
-- [ ] Screen reader support
-- [ ] Focus states
+- [ ] WCAG 2.1 AA compliance verified
 
 **معايير القبول:** AC-9.1, AC-9.2, AC-9.3
+
+**خطة التحقق:**
+
+1. **Automated Testing:**
+```bash
+# Install axe-core
+npm install -D axe-core
+
+# Run accessibility tests
+npx axe http://localhost:8000/bridge
+
+# Check color contrast
+npx pa11y http://localhost:8000/bridge
+```
+
+2. **Keyboard Navigation Test:**
+```
+✓ Tab through all interactive elements
+✓ Enter/Space activates buttons
+✓ Esc closes modals
+✓ Arrow keys navigate lists
+✓ Focus visible على جميع العناصر
+```
+
+3. **Screen Reader Test:**
+```
+- NVDA (Windows): Test all panels
+- VoiceOver (Mac): Test all panels
+- Verify alt text على جميع الأيقونات
+- Verify ARIA labels واضحة
+```
+
+4. **Manual Checklist:**
+```
+[ ] جميع الأزرار لها labels واضحة
+[ ] جميع form inputs لها labels
+[ ] Headings بترتيب منطقي (h1, h2, h3)
+[ ] Color contrast ratio >= 4.5:1
+[ ] Focus indicators واضحة
+[ ] Error messages مقروءة بواسطة screen readers
+```
 
 ---
 
