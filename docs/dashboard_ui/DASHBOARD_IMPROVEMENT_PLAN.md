@@ -322,7 +322,7 @@
 
 **الامتثال:**
 - [ ] COMPLIANCE_CHECKLIST.md: Design Tokens validated
-- [ ] SECURITY_GATES.md: Gate 1 (Threat Model) مكتمل ✓
+- [x] SECURITY_GATES.md: Gate 1 (Threat Model) مكتمل ✓ (أُنجز في 16 نوفمبر 2025)
 - [ ] W3C CSS Validation passed
 
 **الاختبارات:**
@@ -335,7 +335,7 @@
 
 **الموافقة:**
 - [ ] UI/UX Lead sign-off ✓
-- [ ] Security Engineer review (Threat Model) ✓
+- [x] Security Engineer review (Threat Model) ✓ (Architect approved - 16 نوفمبر 2025)
 
 ---
 

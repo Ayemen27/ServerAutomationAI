@@ -37,7 +37,7 @@
 - [x] ✅ المهمة 0.5: Wireframes (مكتمل - WIREFRAMES.md)
 - [x] ✅ Design Tokens موثقة وتجتاز CSS validation
 - [x] ✅ Wireframes معتمدة من الفريق
-- [ ] SECURITY_GATES.md: Gate 1 (Threat Model) مكتمل
+- [x] ✅ SECURITY_GATES.md: Gate 1 (Threat Model) مكتمل (16 نوفمبر 2025 - THREAT_MODEL.md)
 
 ---
 
