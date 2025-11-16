@@ -126,43 +126,93 @@ class SessionStore:
 
 
 class AuthManager:
-    """Main authentication manager"""
+    """Main authentication manager with database support"""
     
-    def __init__(self, secret_key: str):
+    def __init__(self, secret_key: str, db_session_factory=None):
         self.jwt_manager = JWTManager(secret_key)
         self.session_store = SessionStore()
+        self.db_session_factory = db_session_factory
         self._admin_password_hash = None
     
     def set_admin_password(self, password: str):
-        """Set admin password (hashed)"""
+        """Set admin password (hashed) - for backward compatibility"""
         self._admin_password_hash = pwd_context.hash(password)
         logger.info("Admin password set successfully")
     
     def verify_admin_password(self, password: str) -> bool:
-        """Verify admin password"""
+        """Verify admin password - for backward compatibility"""
         if not self._admin_password_hash:
             return False
         return pwd_context.verify(password, self._admin_password_hash)
     
+    def authenticate_user(self, email: str, password: str) -> Optional[Dict[str, Any]]:
+        """
+        Authenticate user using database
+        Returns: User data dict if successful, None otherwise
+        """
+        if not self.db_session_factory:
+            logger.error("Database session factory not initialized")
+            return None
+        
+        try:
+            from dev_platform.web.models import User
+            
+            db = self.db_session_factory()
+            try:
+                user = db.query(User).filter(User.email == email).first()
+                
+                if not user:
+                    logger.warning(f"User not found: {email}")
+                    return None
+                
+                if not user.is_active:
+                    logger.warning(f"User inactive: {email}")
+                    return None
+                
+                if not pwd_context.verify(password, user.password_hash):
+                    logger.warning(f"Invalid password for user: {email}")
+                    return None
+                
+                return {
+                    "id": user.id,
+                    "email": user.email,
+                    "role": user.role
+                }
+            finally:
+                db.close()
+        except Exception as e:
+            logger.error(f"Database authentication error: {e}")
+            return None
+    
     def login(self, username: str, password: str) -> Optional[str]:
         """
         Authenticate user and create JWT token
+        Supports both email-based login (database) and legacy admin login
         Returns: JWT token if successful, None otherwise
         """
-        # For now, we only support admin user
-        if username != "admin":
-            return None
+        user_data = None
         
-        if not self.verify_admin_password(password):
+        # Try database authentication first (email-based)
+        if "@" in username:
+            user_data = self.authenticate_user(username, password)
+            if user_data:
+                token_data = {
+                    "sub": user_data["email"],
+                    "user_id": str(user_data["id"]),
+                    "email": user_data["email"],
+                    "role": user_data["role"]
+                }
+        # Fallback to legacy admin login (for backward compatibility)
+        elif username == "admin" and self.verify_admin_password(password):
+            token_data = {
+                "sub": username,
+                "user_id": username,
+                "role": "admin"
+            }
+        else:
             return None
         
         # Create JWT token
-        token_data = {
-            "sub": username,
-            "user_id": username,
-            "role": "admin"
-        }
-        
         access_token = self.jwt_manager.create_access_token(token_data)
         
         # Decode to get JTI and expiry
@@ -173,12 +223,12 @@ class AuthManager:
         # Create session
         self.session_store.create_session(
             jti=jti,
-            user_id=username,
+            user_id=token_data.get("email", token_data.get("user_id")),
             expires_at=expires_at,
-            metadata={"username": username, "role": "admin"}
+            metadata=token_data
         )
         
-        logger.info(f"User {username} logged in successfully")
+        logger.info(f"User {token_data.get('email', token_data.get('user_id'))} logged in successfully")
         return access_token
     
     def logout(self, token: str):
@@ -210,12 +260,16 @@ class AuthManager:
 _auth_manager: Optional[AuthManager] = None
 
 
-def init_auth_manager(secret_key: str, admin_password: str):
-    """Initialize global auth manager"""
+def init_auth_manager(secret_key: str, admin_password: str = None, db_session_factory=None):
+    """Initialize global auth manager with database support"""
     global _auth_manager
-    _auth_manager = AuthManager(secret_key)
-    _auth_manager.set_admin_password(admin_password)
-    logger.info("AuthManager initialized")
+    _auth_manager = AuthManager(secret_key, db_session_factory=db_session_factory)
+    
+    # Set legacy admin password if provided (for backward compatibility)
+    if admin_password:
+        _auth_manager.set_admin_password(admin_password)
+    
+    logger.info("AuthManager initialized with database support")
 
 
 def get_auth_manager() -> AuthManager:

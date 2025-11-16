@@ -21,6 +21,7 @@ from dev_platform.web.metrics_provider import get_metrics_provider
 from dev_platform.core.secrets_manager import get_secrets_manager
 from dev_platform.web.auth import init_auth_manager, get_auth_manager
 from dev_platform.web.middleware import RateLimitMiddleware, CSRFProtectionMiddleware
+from dev_platform.web.database import SessionLocal, init_db
 # Import Pydantic models for request validation
 from pydantic import BaseModel, Field
 
@@ -95,9 +96,17 @@ async def startup_event():
         print("ℹ️  To view the password, check SecretsManager or logs from first startup")
         print("="*80 + "\n")
     
-    # Initialize auth manager
-    init_auth_manager(jwt_secret, admin_password)
-    logger.info("Authentication system initialized")
+    # Initialize database tables
+    try:
+        init_db()
+        logger.info("Database tables initialized successfully")
+    except Exception as e:
+        logger.error(f"Database initialization failed: {e}")
+        logger.warning("Continuing without database - using legacy auth only")
+    
+    # Initialize auth manager with database support
+    init_auth_manager(jwt_secret, admin_password, db_session_factory=SessionLocal)
+    logger.info("Authentication system initialized with database support")
 
 
 async def get_coordinator():
