@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bridge Tool - أداة النشر</title>
+    <title>Git - Bridge Tool</title>
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,106 +16,363 @@
     
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
     <script src="/static/js/toast.js"></script>
-    <script src="/static/js/error-handler.js"></script>
+    
+    <style>
+        :root {
+            --git-primary: #0d6efd;
+            --git-success: #198754;
+            --git-warning: #ffc107;
+            --git-danger: #dc3545;
+            --git-surface: #f8f9fa;
+            --git-border: #dee2e6;
+        }
+        
+        body {
+            background: #ffffff;
+            font-family: 'IBM Plex Sans Arabic', 'Cairo', sans-serif;
+        }
+        
+        .git-container {
+            max-width: 100%;
+            margin: 0 auto;
+            padding: 0;
+        }
+        
+        .git-header {
+            background: #ffffff;
+            border-bottom: 1px solid var(--git-border);
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        
+        .git-header h1 {
+            font-size: 18px;
+            font-weight: 600;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .git-header-actions {
+            display: flex;
+            gap: 8px;
+        }
+        
+        .git-header-actions button {
+            background: none;
+            border: none;
+            padding: 6px;
+            border-radius: 6px;
+            cursor: pointer;
+            color: #6c757d;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .git-header-actions button:hover {
+            background: var(--git-surface);
+        }
+        
+        .git-main {
+            display: grid;
+            grid-template-columns: 1fr 0.67fr;
+            gap: 0;
+            height: calc(100vh - 60px);
+            overflow: hidden;
+        }
+        
+        .git-left-panel {
+            overflow-y: auto;
+            border-left: 1px solid var(--git-border);
+            padding: 16px;
+            background: #ffffff;
+        }
+        
+        .git-right-panel {
+            overflow-y: auto;
+            background: var(--git-surface);
+            padding: 16px;
+        }
+        
+        .git-card {
+            background: #ffffff;
+            border: 1px solid var(--git-border);
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 16px;
+        }
+        
+        .git-card-header {
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        
+        .branch-selector {
+            background: var(--git-surface);
+            border: 1px solid var(--git-border);
+            border-radius: 6px;
+            padding: 6px 12px;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+        }
+        
+        .branch-selector:hover {
+            background: #e9ecef;
+        }
+        
+        .action-btn {
+            background: var(--git-surface);
+            border: 1px solid var(--git-border);
+            border-radius: 6px;
+            padding: 8px 16px;
+            font-size: 14px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s;
+        }
+        
+        .action-btn:hover {
+            background: #e9ecef;
+        }
+        
+        .action-btn-primary {
+            background: var(--git-primary);
+            color: white;
+            border-color: var(--git-primary);
+        }
+        
+        .action-btn-primary:hover {
+            background: #0b5ed7;
+        }
+        
+        .action-group {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+        
+        .file-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px;
+            border-radius: 6px;
+            margin-bottom: 4px;
+            font-size: 14px;
+        }
+        
+        .file-item:hover {
+            background: var(--git-surface);
+        }
+        
+        .file-name {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-family: 'Courier New', monospace;
+        }
+        
+        .file-status {
+            background: #fff3cd;
+            color: #997404;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        
+        .file-actions {
+            display: flex;
+            gap: 4px;
+        }
+        
+        .file-actions button {
+            background: none;
+            border: none;
+            padding: 4px 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            color: #6c757d;
+        }
+        
+        .file-actions button:hover {
+            background: var(--git-surface);
+        }
+        
+        .commit-history-item {
+            padding: 12px;
+            border-left: 2px solid var(--git-border);
+            margin-bottom: 8px;
+            margin-right: 8px;
+            position: relative;
+        }
+        
+        .commit-history-item::before {
+            content: '•';
+            position: absolute;
+            right: -9px;
+            top: 12px;
+            background: white;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            line-height: 1;
+        }
+        
+        .commit-message {
+            font-weight: 500;
+            margin-bottom: 4px;
+            font-size: 14px;
+        }
+        
+        .commit-meta {
+            font-size: 12px;
+            color: #6c757d;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        @media (max-width: 992px) {
+            .git-main {
+                grid-template-columns: 1fr;
+            }
+            
+            .git-right-panel {
+                display: none;
+            }
+        }
+    </style>
 </head>
 <body>
     
-    <header class="site-header">
-        <nav class="navbar" role="navigation" aria-label="Main navigation">
-            <a href="/" class="navbar__brand">
-                <i class="bi bi-robot"></i>
-                <span>لوحة التحكم بالذكاء الاصطناعي</span>
+    <!-- Git Header -->
+    <div class="git-header">
+        <h1>
+            <i class="bi bi-git"></i>
+            Git
+        </h1>
+        <div class="git-header-actions">
+            <a href="/" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-x-lg"></i>
             </a>
-            
-            <div class="navbar__tabs" role="navigation">
-                <a href="/" class="btn btn-outline-primary me-2">
-                    <i class="bi bi-speedometer2"></i> الصفحة الرئيسية
-                </a>
-                <span class="navbar__current">
-                    <i class="bi bi-git"></i> Bridge Tool
-                </span>
-            </div>
-        </nav>
-    </header>
+        </div>
+    </div>
     
-    <div class="main-content">
-        <div class="container-fluid">
+    <!-- Main Content -->
+    <div class="git-container">
+        <div class="git-main">
             
-            <div class="row mb-4">
-                <div class="col-12">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <h1 class="h2 mb-1">
-                                <i class="bi bi-git"></i> Bridge Tool
-                            </h1>
-                            <p class="text-muted">أداة النشر الآلي من Replit إلى GitHub إلى الخادم</p>
-                        </div>
-                        <div>
-                            <button class="btn btn-success btn-lg" id="deploy-button">
-                                <i class="bi bi-upload"></i> نشر الآن
-                            </button>
-                        </div>
-                    </div>
+            <!-- Left Panel -->
+            <div class="git-left-panel">
+                
+                <!-- Branch Selector -->
+                <div class="branch-selector mb-3">
+                    <i class="bi bi-git"></i>
+                    <span id="current-branch">main</span>
+                    <i class="bi bi-chevron-down"></i>
                 </div>
-            </div>
-            
-            <div class="row">
-                <div class="col-lg-6 mb-4">
-                    <div class="card h-100">
-                        <div class="card-header bg-info text-white">
-                            <h5 class="mb-0">
-                                <i class="bi bi-git"></i> حالة Git
-                            </h5>
-                        </div>
-                        <div class="card-body"
-                             hx-get="/bridge/api/git/partial"
-                             hx-trigger="load, every 30s"
-                             hx-swap="innerHTML"
-                             hx-indicator="#git-loading">
-                            <div id="git-loading" class="htmx-indicator">
-                                <div class="text-center py-4">
-                                    <div class="spinner-border text-primary" role="status">
-                                        <span class="visually-hidden">جاري التحميل...</span>
-                                    </div>
-                                </div>
-                            </div>
+                
+                <!-- Remote Updates -->
+                <div class="git-card"
+                     hx-get="/bridge/api/remote/partial"
+                     hx-trigger="load, every 30s"
+                     hx-swap="innerHTML">
+                    <div class="text-center py-3">
+                        <div class="spinner-border spinner-border-sm" role="status">
+                            <span class="visually-hidden">جاري التحميل...</span>
                         </div>
                     </div>
                 </div>
                 
-                <div class="col-lg-6 mb-4">
-                    <div class="card h-100">
-                        <div class="card-header bg-success text-white">
-                            <h5 class="mb-0">
-                                <i class="bi bi-upload-cloud"></i> عمليات النشر الأخيرة
-                            </h5>
-                        </div>
-                        <div class="card-body">
-                            <div class="alert alert-info">
-                                <i class="bi bi-info-circle"></i> 
-                                سيتم عرض سجل عمليات النشر هنا
-                            </div>
+                <!-- Action Buttons -->
+                <div class="action-group">
+                    <button class="action-btn flex-fill">
+                        <i class="bi bi-arrow-repeat"></i>
+                        Sync with Remote
+                    </button>
+                    <button class="action-btn">
+                        <i class="bi bi-cloud-arrow-down"></i>
+                        Pull
+                    </button>
+                    <button class="action-btn">
+                        <i class="bi bi-cloud-arrow-up"></i>
+                        Push
+                    </button>
+                </div>
+                
+                <!-- Commit Composer -->
+                <div class="git-card">
+                    <div class="git-card-header">Commit</div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label" style="font-size: 14px;">
+                            Message <span class="text-danger">*</span>
+                        </label>
+                        <textarea 
+                            class="form-control" 
+                            rows="2" 
+                            placeholder="Summary of your commit..."
+                            style="font-size: 14px; resize: none;"></textarea>
+                    </div>
+                </div>
+                
+                <!-- Review Changes -->
+                <div class="git-card"
+                     hx-get="/bridge/api/changes/partial"
+                     hx-trigger="load, every 30s"
+                     hx-swap="innerHTML">
+                    <div class="text-center py-3">
+                        <div class="spinner-border spinner-border-sm" role="status">
+                            <span class="visually-hidden">جاري التحميل...</span>
                         </div>
                     </div>
                 </div>
+                
+                <!-- Commit Button -->
+                <button class="action-btn action-btn-primary w-100">
+                    <i class="bi bi-check-lg"></i>
+                    Stage and commit all changes
+                </button>
+                
             </div>
             
-            <div class="row">
-                <div class="col-12">
-                    <div class="card">
-                        <div class="card-header bg-warning text-dark">
-                            <h5 class="mb-0">
-                                <i class="bi bi-arrow-counterclockwise"></i> الإصدارات والاسترجاع
-                            </h5>
-                        </div>
-                        <div class="card-body">
-                            <div class="alert alert-info">
-                                <i class="bi bi-info-circle"></i> 
-                                سيتم عرض قائمة الإصدارات وخيارات الاسترجاع هنا
-                            </div>
+            <!-- Right Panel -->
+            <div class="git-right-panel">
+                
+                <div class="git-card-header mb-3">Commit History</div>
+                
+                <div hx-get="/bridge/api/history/partial"
+                     hx-trigger="load, every 60s"
+                     hx-swap="innerHTML">
+                    <div class="text-center py-3">
+                        <div class="spinner-border spinner-border-sm" role="status">
+                            <span class="visually-hidden">جاري التحميل...</span>
                         </div>
                     </div>
                 </div>
+                
             </div>
             
         </div>

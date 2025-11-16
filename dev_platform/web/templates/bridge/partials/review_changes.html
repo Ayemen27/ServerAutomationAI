@@ -1,0 +1,60 @@
+<div class="git-card-header">
+    Review Changes
+    <button class="btn btn-sm" style="background: none; border: none;">
+        <i class="bi bi-chevron-up"></i>
+    </button>
+</div>
+
+{% if files and files|length > 0 %}
+<div class="d-flex align-items-center justify-content-between mb-3" style="font-size: 14px;">
+    <span>{{ files|length }} changed file{{ 's' if files|length != 1 else '' }}</span>
+    <div class="d-flex gap-2">
+        <button class="btn btn-sm btn-outline-secondary" style="font-size: 12px;">
+            <i class="bi bi-x-circle"></i>
+            Discard All
+        </button>
+        <button class="btn btn-sm btn-outline-primary" style="font-size: 12px;">
+            <i class="bi bi-plus-circle"></i>
+            Stage All
+        </button>
+    </div>
+</div>
+
+<div class="files-list">
+    {% for file in files %}
+    <div class="file-item">
+        <div class="file-name">
+            <i class="bi bi-file-earmark-code"></i>
+            <span>{{ file.path or file.file_path }}</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="file-status">
+                {% if file.change_type == 'added' or file.change_type == 'new' %}
+                    Added
+                {% elif file.change_type == 'deleted' %}
+                    Deleted
+                {% elif file.change_type == 'renamed' %}
+                    Renamed
+                {% else %}
+                    Modified
+                {% endif %}
+            </span>
+            <div class="file-actions">
+                <button title="Unstage">
+                    <i class="bi bi-arrow-counterclockwise"></i>
+                </button>
+                <button title="Stage">
+                    <i class="bi bi-plus-lg"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% else %}
+<div class="alert alert-light mb-0" style="font-size: 13px;">
+    <i class="bi bi-check-circle text-success"></i>
+    No changes to commit
+</div>
+{% endif %}

@@ -1,0 +1,45 @@
+<div class="git-card-header">Remote Updates</div>
+
+{% if remote_url %}
+<div class="mb-2">
+    <div class="d-flex align-items-center justify-content-between mb-2">
+        <div class="d-flex align-items-center gap-2" style="font-size: 14px;">
+            <i class="bi bi-github"></i>
+            <span style="font-family: monospace;">{{ remote_name or 'origin' }}</span>
+        </div>
+        <button class="btn btn-sm btn-outline-secondary" style="font-size: 12px;">
+            <i class="bi bi-arrow-clockwise"></i>
+            Fetch
+        </button>
+    </div>
+    
+    <div style="font-size: 13px; color: #6c757d; font-family: monospace;">
+        {{ branch }}/{{ remote_branch or 'main' }} • upstream
+    </div>
+    
+    {% if last_fetch %}
+    <div style="font-size: 12px; color: #6c757d; margin-top: 4px;">
+        last fetched {{ last_fetch }}
+    </div>
+    {% endif %}
+</div>
+
+<div class="alert alert-light mb-0" style="font-size: 13px; padding: 8px 12px;">
+    {% if ahead > 0 or behind > 0 %}
+        {% if ahead > 0 %}
+        <i class="bi bi-arrow-up text-success"></i> {{ ahead }} ahead
+        {% endif %}
+        {% if behind > 0 %}
+        <i class="bi bi-arrow-down text-warning"></i> {{ behind }} behind
+        {% endif %}
+    {% else %}
+    Nothing to pull or push
+    {% endif %}
+</div>
+
+{% else %}
+<div class="alert alert-warning mb-0" style="font-size: 13px;">
+    <i class="bi bi-exclamation-triangle"></i>
+    No remote repository configured
+</div>
+{% endif %}
