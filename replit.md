@@ -43,6 +43,13 @@ The platform combines a **Development Platform Layer** (Planner, Code Executor, 
 - **Async Workflows:** Implemented with `asyncio` for non-blocking operations and real-time progress streaming.
 - **Workflow Orchestration:** `Ops Coordinator` manages core workflows (Delivery, Regression, Maintenance, Custom).
 - **Localization:** Full Arabic localization for all UI elements, notifications, and project naming.
+- **Bridge Tool (Nov 2025):** GitHub-mediated deployment pipeline supporting Replit → GitHub → Server workflow
+  - Git operations management with GitManager service
+  - Automated commit, tag, and push to GitHub
+  - Server deployment via Git clone/checkout from GitHub
+  - Tag-based versioning and rollback support
+  - Comprehensive deployment reporting in Arabic/English
+  - Secrets integration for GitHub Token and SSH credentials
 
 **System Design Choices:**
 - **Resource Optimization:** Designed for efficient operation on minimal RAM.

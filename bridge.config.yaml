@@ -35,6 +35,33 @@ paths:
     root: "."
     exclude_file: ".bridgeignore"
 
+# Git/GitHub Configuration
+git:
+  # GitHub repository (username/repo-name)
+  repository: "${GITHUB_REPO}"
+  
+  # GitHub Personal Access Token (stored in Replit Secrets)
+  token: "${GITHUB_TOKEN}"
+  
+  # Default branch for deployment
+  default_branch: "main"
+  
+  # Tag prefix for releases (e.g., release_20231115_120000)
+  release_tag_prefix: "release_"
+  
+  # Deployment strategy
+  strategy: "github_first"  # Push to GitHub first, then deploy from GitHub to server
+  
+  # Auto commit changes before deployment
+  auto_commit: true
+  
+  # Commit message template (will append timestamp)
+  commit_message: "🚀 Auto-deployment"
+  
+  # User info for commits
+  user_name: "Bridge Tool"
+  user_email: "bridge@ai-dashboard.local"
+
 # Deployment Settings
 deployment:
   # Service name for systemd
