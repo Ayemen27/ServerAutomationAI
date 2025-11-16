@@ -148,6 +148,9 @@ def format_relative_time(value):
 
 app.mount("/static", StaticFiles(directory="dev_platform/web/static"), name="static")
 
+from dev_platform.web.routes import bridge_router
+app.include_router(bridge_router)
+
 
 # Initialize authentication on startup
 @app.on_event("startup")
