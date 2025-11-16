@@ -159,7 +159,7 @@ class SyncManager:
     
     def sync_directory_rsync(self, remote_base: str, dry_run: bool = False) -> bool:
         """
-        Sync using rsync (if available on both sides)
+        Sync using rsync (if available on both sides) - INCREMENTAL
         
         Args:
             remote_base: Remote base directory
@@ -170,16 +170,39 @@ class SyncManager:
         """
         try:
             server_config = self.config.get('server', {})
+            sync_config = self.config.get('sync', {})
             host = server_config.get('host')
+            port = server_config.get('port', 22)
             username = server_config.get('username')
+            key_path = server_config.get('key_path', '~/.ssh/id_rsa')
             
-            # Build rsync command
+            # Build rsync command with SSH
             rsync_cmd = [
                 'rsync',
                 '-avz',  # archive, verbose, compress
+                '--update',  # skip files newer on receiver
+                '--checksum',  # use checksums instead of time/size
                 '--progress',
-                f'--exclude-from={self.exclude_file}',
             ]
+            
+            # Add SSH options
+            ssh_cmd = f'ssh -p {port}'
+            if key_path:
+                ssh_cmd += f' -i {os.path.expanduser(key_path)}'
+            rsync_cmd.extend(['-e', ssh_cmd])
+            
+            # Add exclude file if exists
+            if os.path.exists(self.exclude_file):
+                rsync_cmd.append(f'--exclude-from={self.exclude_file}')
+            
+            # Add delete option if configured
+            if sync_config.get('delete_remote', False):
+                rsync_cmd.append('--delete')
+            
+            # Add custom rsync options
+            custom_opts = sync_config.get('rsync_options', '')
+            if custom_opts:
+                rsync_cmd.extend(custom_opts.split())
             
             if dry_run:
                 rsync_cmd.append('--dry-run')
@@ -189,19 +212,26 @@ class SyncManager:
                 f'{username}@{host}:{remote_base}/'
             ])
             
+            print(f"\n🚀 Using rsync for incremental sync...")
+            print(f"Command: {' '.join(rsync_cmd)}\n")
+            
             # Execute rsync
             import subprocess
-            result = subprocess.run(rsync_cmd, capture_output=True, text=True)
+            result = subprocess.run(rsync_cmd, capture_output=False, text=True)
             
             if result.returncode == 0:
-                print("✓ Rsync completed successfully")
+                print("\n✓ Rsync completed successfully (only changed files transferred)")
                 return True
             else:
-                print(f"✗ Rsync failed: {result.stderr}")
+                print(f"\n✗ Rsync failed with exit code {result.returncode}")
                 return False
                 
+        except FileNotFoundError:
+            print("✗ Rsync not available on this system")
+            print("Falling back to SFTP...")
+            return False
         except Exception as e:
-            print(f"✗ Rsync not available or failed: {e}")
+            print(f"✗ Rsync failed: {e}")
             print("Falling back to SFTP...")
             return False
     

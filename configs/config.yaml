@@ -77,8 +77,8 @@ agents:
     log_paths:
       - "./logs/"
     patterns:
-      error: ["ERROR", "CRITICAL", "FATAL", "Exception"]
-      warning: ["WARNING", "WARN"]
+      error: [" - ERROR - ", " - CRITICAL - ", " - FATAL - ", "Traceback \\(most recent call last\\)"]
+      warning: [" - WARNING - "]
       security: ["Failed password", "authentication failure", "invalid user"]
     
   security_monitor:

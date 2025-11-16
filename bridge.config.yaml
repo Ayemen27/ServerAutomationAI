@@ -61,7 +61,7 @@ deployment:
 
 # Sync Settings
 sync:
-  # Use rsync if available (faster)
+  # Use rsync if available (faster) - ENABLED for incremental sync
   prefer_rsync: true
   
   # Compression during transfer
@@ -70,8 +70,11 @@ sync:
   # Preserve file permissions
   preserve_permissions: true
   
-  # Delete files on remote that don't exist locally
-  delete_remote: false
+  # Delete files on remote that don't exist locally (mirror mode)
+  delete_remote: true
+  
+  # Rsync additional options
+  rsync_options: "--update --checksum"
 
 # Health Check Settings
 health:
