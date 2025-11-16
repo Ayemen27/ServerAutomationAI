@@ -45,3 +45,5 @@ itsdangerous
 psycopg2-binary
 sqlalchemy
 argon2-cffi
+alembic>=1.12.0
+prometheus-client>=0.19.0

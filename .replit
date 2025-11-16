@@ -5,7 +5,7 @@ integrations = ["python_database:1.0.0", "python_log_in_with_replit:1.0.0"]
 
 [nix]
 channel = "stable-25_05"
-packages = ["cargo", "geckodriver", "gitFull", "libiconv", "libxcrypt", "libyaml", "openssl", "pkg-config", "playwright-driver", "rustc", "u-root-cmds", "rsync"]
+packages = ["cargo", "geckodriver", "gitFull", "libiconv", "libxcrypt", "libyaml", "openssl", "pkg-config", "playwright-driver", "rsync", "rustc", "u-root-cmds"]
 
 [workflows]
 runButton = "Project"
