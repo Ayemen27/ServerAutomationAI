@@ -1,27 +1,19 @@
 {% if commits and commits|length > 0 %}
 
 {% for commit in commits %}
-<div class="commit-history-item">
-    <div class="commit-message">
-        {{ commit.message or commit.subject or 'No message' }}
-    </div>
+<div class="commit-item">
+    <div class="commit-message">• {{ commit.message }}</div>
     <div class="commit-meta">
         <i class="bi bi-person-circle"></i>
-        <span>{{ commit.author or commit.author_name or 'Unknown' }}</span>
-        <span>•</span>
-        <span>{{ commit.relative_time or commit.timestamp or 'منذ قليل' }}</span>
+        <span>{{ commit.author }}</span>
+        <span>{{ commit.relative_time }}</span>
     </div>
-    {% if commit.hash %}
-    <div style="font-size: 11px; color: #6c757d; font-family: monospace; margin-top: 4px;">
-        {{ commit.hash[:7] }}
-    </div>
-    {% endif %}
 </div>
 {% endfor %}
 
 {% else %}
-<div class="alert alert-light" style="font-size: 13px;">
+<div style="text-align: center; padding: 20px; color: #57606a; font-size: 13px;">
     <i class="bi bi-clock-history"></i>
-    No commit history available
+    No commit history
 </div>
 {% endif %}
